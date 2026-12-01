@@ -161,7 +161,7 @@ async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<Stri
             }
             match (outcome, added) {
                 (paste::Outcome::CopiedOnly, _) => {
-                    "Copied. Allow Hashtype under Accessibility to type for you.".to_string()
+                    "Copied, press Cmd+V to paste. To type for you, Hashtype needs Accessibility: remove it from that list, add it again, then restart Hashtype.".to_string()
                 }
                 (paste::Outcome::Typed, 0) => String::new(),
                 (paste::Outcome::Typed, 1) => "Todo added".to_string(),

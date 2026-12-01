@@ -38,6 +38,8 @@ The default shortcuts are `Alt+Shift+D`, `Alt+Shift+T`, `Alt+Shift+L` and `Alt+S
 
 On macOS, Hashtype asks for two permissions the first time: **Microphone**, to hear you, and **Accessibility**, to press paste in the app you are using. Until Accessibility is allowed, the text is copied to your clipboard instead.
 
+If you build Hashtype yourself, macOS treats every unsigned rebuild as a new app, so the Accessibility switch can look on while the permission no longer applies. Remove Hashtype from the Accessibility list and add it again, or run `tccutil reset Accessibility ai.hashtrust.hashtype`. Signing your builds with the same certificate each time (set `APPLE_SIGNING_IDENTITY` before `pnpm tauri build`) avoids this.
+
 Your audio and text go from your computer straight to Groq. There is no Hashtrust server in between.
 
 ## Roadmap

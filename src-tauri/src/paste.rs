@@ -25,7 +25,14 @@ mod mac {
         unsafe { AXIsProcessTrusted() }
     }
 
+    /// Opens the Accessibility pane, but only once each time Hashtype runs. After that
+    /// the pill's message is enough, and the pane does not keep jumping to the front.
     pub fn open_accessibility_settings() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static OPENED: AtomicBool = AtomicBool::new(false);
+        if OPENED.swap(true, Ordering::Relaxed) {
+            return;
+        }
         let _ = std::process::Command::new("open")
             .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
             .spawn();
