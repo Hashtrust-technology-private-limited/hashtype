@@ -386,7 +386,7 @@ export function Todos() {
             {menu.view === "snooze" && (
               <>
                 <p>Remind me</p>
-                <button role="menuitem" onClick={() => set({ due: due.laterToday(now) })}>
+                <button role="menuitem" onClick={() => set({ due: due.laterToday() })}>
                   Later today
                   <small>{due.dueLabel(due.laterToday(now), now).replace("Today ", "")}</small>
                 </button>

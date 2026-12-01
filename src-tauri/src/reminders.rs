@@ -19,6 +19,8 @@ const QUADRANTS: [&str; 4] = ["1 · Do", "2 · Schedule", "3 · Delegate", "4 ·
 const ACTIONS: &str = "todo-reminder";
 /// Where the notification carries the todo's id.
 const TODO_ID: &str = "todoId";
+/// And the due value the reminder was sent for.
+const SENT_FOR: &str = "sentFor";
 
 pub fn start(app: AppHandle) {
     let notifications = app.notification();
@@ -40,17 +42,29 @@ pub fn start(app: AppHandle) {
 
 /// A button on a reminder was pressed, or the notification itself was clicked.
 fn on_action(app: &AppHandle, performed: &ActionPerformed) {
-    let id = performed
-        .notification()
-        .and_then(|n| n.extra().get(TODO_ID))
-        .and_then(|v| v.as_str())
-        .map(str::to_string);
+    let extra = |key: &str| {
+        performed
+            .notification()
+            .and_then(|n| n.extra().get(key))
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+    };
+    let id = extra(TODO_ID);
+    let sent_for = extra(SENT_FOR);
     let now = local_now();
     let due_now = |id: &str| {
         let state = app.state::<AppState>();
         let data = state.data.lock().unwrap();
         data.todos.iter().find(|t| t.id == id).and_then(|t| t.due.clone())
     };
+    // A snooze button on an old notification must not undo a date set since then.
+    if matches!(performed.action_id(), "later" | "tomorrow") {
+        if let Some(id) = &id {
+            if due_now(id) != sent_for {
+                return;
+            }
+        }
+    }
     let patch = match (performed.action_id(), &id) {
         ("done", Some(_)) => TodoPatch { done: Some(true), ..Default::default() },
         ("later", Some(_)) => TodoPatch { due: Some(Some(schedule::later_today(now))), ..Default::default() },
@@ -145,11 +159,12 @@ fn check(app: &AppHandle) {
         .filter(|note| {
             let builder = app.notification().builder();
             let builder = match note {
-                Note::Todo { id, title, body, .. } => builder
+                Note::Todo { id, title, body, due } => builder
                     .title(title)
                     .body(body)
                     .action_type_id(ACTIONS)
-                    .extra(TODO_ID, id),
+                    .extra(TODO_ID, id)
+                    .extra(SENT_FOR, due),
                 Note::Summary { text, .. } => builder.title("Hashtype todos").body(text),
             };
             builder.show().is_ok()
