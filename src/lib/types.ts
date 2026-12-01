@@ -10,6 +10,8 @@ export interface Settings {
   cleanUpText: boolean;
   findTodos: boolean;
   sounds: boolean;
+  soundSet: "soft" | "wood" | "glass";
+  soundVolume: number;
   mode: "cloud" | "local";
   speechModel: string;
   cleanupModel: string;

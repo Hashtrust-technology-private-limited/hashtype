@@ -18,16 +18,35 @@ pub struct Shortcuts {
     pub open_todos: String,
 }
 
-impl Default for Shortcuts {
-    fn default() -> Self {
-        // Placeholder combinations for the skeleton. The planned defaults (Right Option on
-        // macOS, Right Ctrl elsewhere, plus T, L and Q) need a low-level key listener,
-        // which arrives with the recording milestone.
+impl Shortcuts {
+    /// Ordinary key combinations, handled by the system's global shortcut service.
+    /// Used on Windows and Linux until they get a single-key watcher too.
+    pub fn combos() -> Self {
         Self {
             dictate: "Alt+Shift+D".into(),
             todo: "Alt+Shift+T".into(),
             learning: "Alt+Shift+L".into(),
             open_todos: "Alt+Shift+Q".into(),
+        }
+    }
+
+    /// Hold Right Option alone to dictate; add T, L or Q while holding for the others.
+    pub fn right_option() -> Self {
+        Self {
+            dictate: "RightOption".into(),
+            todo: "RightOption+T".into(),
+            learning: "RightOption+L".into(),
+            open_todos: "RightOption+Q".into(),
+        }
+    }
+}
+
+impl Default for Shortcuts {
+    fn default() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::right_option()
+        } else {
+            Self::combos()
         }
     }
 }
@@ -39,6 +58,10 @@ pub struct Settings {
     pub clean_up_text: bool,
     pub find_todos: bool,
     pub sounds: bool,
+    /// "soft", "wood" or "glass"
+    pub sound_set: String,
+    /// 0 to 1, on top of the system volume.
+    pub sound_volume: f32,
     /// "cloud" or "local"
     pub mode: String,
     pub speech_model: String,
@@ -55,6 +78,8 @@ impl Default for Settings {
             clean_up_text: true,
             find_todos: true,
             sounds: true,
+            sound_set: "soft".into(),
+            sound_volume: 0.6,
             mode: "cloud".into(),
             speech_model: "whisper-large-v3-turbo".into(),
             cleanup_model: "openai/gpt-oss-20b".into(),
@@ -143,8 +168,15 @@ impl AppState {
             .unwrap_or_else(|_| PathBuf::from("."));
         let _ = fs::create_dir_all(&dir);
         let first_run = !dir.join("settings.json").exists();
+        let mut settings: Settings = read(&dir.join("settings.json"));
+        // Early macOS builds used key combinations as a stand-in. Move anyone still on
+        // those untouched defaults to the Right Option key.
+        let moved = cfg!(target_os = "macos") && settings.shortcuts == Shortcuts::combos();
+        if moved {
+            settings.shortcuts = Shortcuts::right_option();
+        }
         let data = Data {
-            settings: read(&dir.join("settings.json")),
+            settings,
             todos: read(&dir.join("todos.json")),
             learnings: read(&dir.join("learnings.json")),
             history: read(&dir.join("history.json")),
@@ -153,8 +185,9 @@ impl AppState {
             dir,
             data: Mutex::new(data),
         };
-        if first_run {
-            let _ = state.save_settings(&Settings::default());
+        if first_run || moved {
+            let settings = state.data.lock().unwrap().settings.clone();
+            let _ = state.save_settings(&settings);
         }
         state
     }

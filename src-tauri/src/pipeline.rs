@@ -6,6 +6,7 @@ use crate::{
     commands, groq, paste,
     secrets::KeyCache,
     shortcuts::Action,
+    sound::{self, Sound},
     store::{AppState, Settings},
     windows,
 };
@@ -57,6 +58,9 @@ struct PillEvent<'a> {
 }
 
 fn pill(app: &AppHandle, mode: Action, state: &str, message: &str) {
+    if state == "error" {
+        sound::play(app, Sound::Error);
+    }
     windows::show_pill(app);
     let _ = app.emit_to("pill", "pill", PillEvent { mode, state, message });
 }
@@ -75,6 +79,9 @@ pub fn press(app: &AppHandle, mode: Action) {
         explain_in_settings(app, "missing-key");
         return pill(app, mode, "error", "Add your Groq API key to start.");
     }
+    // The start sound plays to the end first and only then does the microphone open,
+    // so the sound does not end up in the recording.
+    sound::play_start_and_wait(app);
     match pipeline.recorder.start() {
         Ok(()) => {
             *active = Some(mode);
@@ -96,9 +103,13 @@ pub fn release(app: &AppHandle, mode: Action) {
     let Some(recording) = pipeline.recorder.stop() else {
         return;
     };
-    if recording.seconds() < 0.3 || recording.is_silent() {
+    if recording.seconds() < 0.3 {
+        return hide_pill(app, mode); // an accidental tap, not worth a message
+    }
+    if recording.is_silent() {
         return pill(app, mode, "error", "Nothing heard.");
     }
+    sound::play(app, Sound::Stop);
     pill(app, mode, "working", "");
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -107,6 +118,42 @@ pub fn release(app: &AppHandle, mode: Action) {
             Err(e) => pill(&app, mode, "error", &e),
         }
     });
+}
+
+fn hide_pill(app: &AppHandle, mode: Action) {
+    let _ = app.emit_to("pill", "pill", PillEvent { mode, state: "done", message: "" });
+}
+
+/// Keeps listening, but as a todo or a learning. Used when T or L is pressed while the
+/// talk key is held.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn switch_mode(app: &AppHandle, mode: Action) {
+    let pipeline = app.state::<Pipeline>();
+    let mut active = pipeline.active.lock().unwrap();
+    if active.is_some() {
+        *active = Some(mode);
+        pill(app, mode, "listening", "");
+    }
+}
+
+/// Stops listening and uses what was said, whichever mode is active.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn finish(app: &AppHandle) {
+    let mode = *app.state::<Pipeline>().active.lock().unwrap();
+    if let Some(mode) = mode {
+        release(app, mode);
+    }
+}
+
+/// Stops listening and throws the recording away.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn cancel(app: &AppHandle) {
+    let pipeline = app.state::<Pipeline>();
+    let Some(mode) = pipeline.active.lock().unwrap().take() else {
+        return;
+    };
+    let _ = pipeline.recorder.stop();
+    hide_pill(app, mode);
 }
 
 fn enabled_learnings(app: &AppHandle) -> Vec<String> {
@@ -159,6 +206,11 @@ async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<Stri
                     added += 1;
                 }
             }
+            if added > 0 {
+                sound::play(app, Sound::Todo);
+            } else if matches!(outcome, paste::Outcome::Typed) {
+                sound::play(app, Sound::Typed);
+            }
             match (outcome, added) {
                 (paste::Outcome::CopiedOnly, _) => {
                     "Copied, press Cmd+V to paste. To type for you, Hashtype needs Accessibility: remove it from that list, add it again, then restart Hashtype.".to_string()
@@ -182,6 +234,7 @@ async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<Stri
                 }
             }
             state.add_history("todo", &raw, &texts.join("\n"));
+            sound::play(app, Sound::Todo);
             if texts.len() == 1 {
                 "Todo added".to_string()
             } else {
@@ -194,6 +247,7 @@ async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<Stri
                 .unwrap_or_else(|_| raw.clone());
             commands::create_learning(app, &rule)?;
             state.add_history("learning", &raw, &rule);
+            sound::play(app, Sound::Learning);
             "Learning saved".to_string()
         }
         Action::OpenTodos => String::new(),

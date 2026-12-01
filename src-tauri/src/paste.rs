@@ -14,7 +14,7 @@ pub enum Outcome {
 }
 
 #[cfg(target_os = "macos")]
-mod mac {
+pub(crate) mod mac {
     #[link(name = "ApplicationServices", kind = "framework")]
     extern "C" {
         fn AXIsProcessTrusted() -> bool;
@@ -27,12 +27,15 @@ mod mac {
 
     /// Opens the Accessibility pane, but only once each time Hashtype runs. After that
     /// the pill's message is enough, and the pane does not keep jumping to the front.
-    pub fn open_accessibility_settings() {
+    pub fn open_accessibility_settings_once() {
         use std::sync::atomic::{AtomicBool, Ordering};
         static OPENED: AtomicBool = AtomicBool::new(false);
-        if OPENED.swap(true, Ordering::Relaxed) {
-            return;
+        if !OPENED.swap(true, Ordering::Relaxed) {
+            open_accessibility_settings();
         }
+    }
+
+    pub fn open_accessibility_settings() {
         let _ = std::process::Command::new("open")
             .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
             .spawn();
@@ -61,7 +64,7 @@ fn paste_on_main(app: &AppHandle, text: String) -> Result<Outcome, String> {
 
     #[cfg(target_os = "macos")]
     if !mac::may_press_keys() {
-        mac::open_accessibility_settings();
+        mac::open_accessibility_settings_once();
         return Ok(Outcome::CopiedOnly);
     }
 

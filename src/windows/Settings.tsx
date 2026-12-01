@@ -34,7 +34,7 @@ export function Settings() {
 
   const save = useCallback((next: SettingsData) => {
     setSettings(next);
-    void ipc.setSettings(next);
+    return ipc.setSettings(next);
   }, []);
 
   // Whether a Groq key is saved. Dictation in cloud mode cannot work without one.
@@ -42,10 +42,13 @@ export function Settings() {
   // True when a shortcut opened this window because the key is missing.
   const [askedForKey, setAskedForKey] = useState(false);
   const refreshKey = useCallback(() => void ipc.hasApiKey().then(setHasKey), []);
+  // macOS only: whether Hashtype may watch for the talk key and paste. True elsewhere.
+  const [mayType, setMayType] = useState(true);
 
   useEffect(() => {
     const check = () => {
       refreshKey();
+      void ipc.accessibilityAllowed().then(setMayType);
       void ipc.takeNotice().then((notice) => {
         if (notice === "missing-key") {
           setPage("AI models");
@@ -78,6 +81,20 @@ export function Settings() {
         ))}
       </nav>
       <main className="ht-main">
+        {!mayType && (
+          <div className="ht-banner" role="alert">
+            <div>
+              <b>Allow Hashtype under Accessibility.</b>
+              <span>
+                macOS needs this before Hashtype can notice the talk key and type for you. Switch Hashtype on
+                in the list. If it is already on, remove it with the minus button and add it again.
+              </span>
+            </div>
+            <button className="btn dk compact" onClick={() => void ipc.openAccessibilitySettings()}>
+              Open settings
+            </button>
+          </div>
+        )}
         {needsKey && page !== "AI models" && (
           <div className="ht-banner" role="status">
             <div>
@@ -109,7 +126,7 @@ export function Settings() {
   );
 }
 
-type PageProps = { settings: SettingsData; save: (s: SettingsData) => void };
+type PageProps = { settings: SettingsData; save: (s: SettingsData) => Promise<void> };
 
 const SHORTCUT_ROWS: { key: keyof Shortcuts; title: string; hint: string }[] = [
   { key: "dictate", title: "Dictate", hint: "Hold to talk. Types clean text at your cursor" },
@@ -135,7 +152,7 @@ function General({ settings, save }: PageProps) {
   return (
     <>
       <h3>General</h3>
-      <p className="ht-sub">Hold a shortcut to talk. Let go when you are done.</p>
+      <p className="ht-sub">Hold the talk key and speak. Let go when you are done.</p>
 
       <p className="ht-group">Shortcuts</p>
       {SHORTCUT_ROWS.map((r) => (
@@ -152,7 +169,10 @@ function General({ settings, save }: PageProps) {
         </Row>
       ))}
       <p className="ht-note">
-        Type a combination such as Alt+Shift+D. Single-key shortcuts such as Right Option are planned.
+        Type a combination such as Alt+Shift+D. On a Mac you can also use one key alone: RightOption,
+        RightControl, RightCommand or RightShift to dictate, and that key plus a letter for the others (the
+        letter's position on a US keyboard). Tap
+        it twice to keep listening hands-free, and press it again to finish. Esc cancels.
       </p>
       {problems.length > 0 && (
         <div className="ht-warn" role="alert">
@@ -167,9 +187,51 @@ function General({ settings, save }: PageProps) {
       <Row title="Find todos in what I say" hint="Adds a todo when you commit to something">
         <Switch on={settings.findTodos} label="Find todos in what I say" onChange={(v) => save({ ...settings, findTodos: v })} />
       </Row>
-      <Row title="Sounds" hint="Soft cues for start, stop, saved and reminders">
+
+      <p className="ht-group">Sounds</p>
+      <Row title="Sounds" hint="Soft cues for start, stop, typed, saved and errors">
         <Switch on={settings.sounds} label="Sounds" onChange={(v) => save({ ...settings, sounds: v })} />
       </Row>
+      {settings.sounds && (
+        <>
+          <Row title="Sound set" hint="Pick the one you like. Choosing one plays it">
+            <span className="ht-acts">
+              <select
+                className="field"
+                value={settings.soundSet}
+                aria-label="Sound set"
+                onChange={(e) => {
+                  const soundSet = e.target.value as SettingsData["soundSet"];
+                  void save({ ...settings, soundSet });
+                  void ipc.playSound("todo", soundSet);
+                }}
+              >
+                <option value="soft">Soft</option>
+                <option value="wood">Wood</option>
+                <option value="glass">Glass</option>
+              </select>
+              <button className="ht-link" onClick={() => void ipc.playSound("todo")}>
+                Play
+              </button>
+            </span>
+          </Row>
+          <Row title="Volume" hint="On top of your system volume">
+            <select
+              className="field"
+              value={String(settings.soundVolume)}
+              aria-label="Sound volume"
+              onChange={(e) => {
+                // The preview uses the saved volume, so wait for the save to finish.
+                void save({ ...settings, soundVolume: Number(e.target.value) }).then(() => ipc.playSound("todo"));
+              }}
+            >
+              <option value="0.3">Quiet</option>
+              <option value="0.6">Normal</option>
+              <option value="1">Loud</option>
+            </select>
+          </Row>
+        </>
+      )}
 
       <p className="ht-group">Todo reminders</p>
       <Row title="Remind me on the due date at">

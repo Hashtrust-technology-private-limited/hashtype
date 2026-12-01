@@ -102,6 +102,7 @@ where
 
 #[tauri::command]
 pub fn update_todo(app: AppHandle, state: State<AppState>, id: String, patch: TodoPatch) -> Res<()> {
+    let mut ticked = false;
     let todos = {
         let mut data = state.data.lock().unwrap();
         let todo = data
@@ -121,6 +122,7 @@ pub fn update_todo(app: AppHandle, state: State<AppState>, id: String, patch: To
             }
         }
         if let Some(done) = patch.done {
+            ticked = done && !todo.done;
             todo.done = done;
             todo.done_at = done.then(now);
         }
@@ -133,6 +135,9 @@ pub fn update_todo(app: AppHandle, state: State<AppState>, id: String, patch: To
         data.todos.clone()
     };
     state.save_todos(&todos)?;
+    if ticked {
+        crate::sound::play(&app, crate::sound::Sound::Ticked);
+    }
     let _ = app.emit("todos-changed", ());
     Ok(())
 }
@@ -265,4 +270,37 @@ pub fn clear_history(app: AppHandle, state: State<AppState>) -> Res<()> {
     state.clear_history()?;
     let _ = app.emit("history-changed", ());
     Ok(())
+}
+
+// ---- permissions ----
+
+/// Whether Hashtype may watch for the talk key and press paste. Always true except on
+/// macOS, where the person has to allow it under Accessibility.
+#[tauri::command]
+pub fn accessibility_allowed() -> bool {
+    #[cfg(target_os = "macos")]
+    return crate::paste::mac::may_press_keys();
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+
+#[tauri::command]
+pub fn open_accessibility_settings() {
+    #[cfg(target_os = "macos")]
+    crate::paste::mac::open_accessibility_settings();
+}
+
+// ---- sounds ----
+
+/// Plays one sound so it can be heard in settings, whether or not sounds are on.
+#[tauri::command]
+pub fn play_sound(state: State<AppState>, name: String, set: Option<String>) {
+    let Some(sound) = crate::sound::Sound::from_name(&name) else {
+        return;
+    };
+    let (current, volume) = {
+        let data = state.data.lock().unwrap();
+        (data.settings.sound_set.clone(), data.settings.sound_volume)
+    };
+    crate::sound::play_now(&set.unwrap_or(current), sound, volume);
 }
