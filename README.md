@@ -73,7 +73,7 @@ Parakeet v3 understands English and 24 other European languages. Without a clean
 
 1. Skeleton (done)
 2. Core loop on macOS with cloud speech-to-text and cleanup (this stage)
-3. Cleanup quality test set
+3. Cleanup quality test set (built; see Develop)
 4. Local mode (built, in testing)
 5. Polish: Do Not Disturb (learnings, voice todos, sounds, reminders, repeating todos, search, export and the dictionary are built)
 6. macOS public release
@@ -93,6 +93,22 @@ pnpm tauri build    # make an installer for your platform
 
 In the browser, add `?w=todos` or `?w=pill` to the address to see the other two screens.
 
+### Testing cleanup quality
+
+`cargo test` in `src-tauri` runs the ordinary tests and needs no network. The cleanup quality test set is separate, because it needs a real model. It sends the transcripts in `src-tauri/eval/cases.json` through the same prompts the app uses and checks the results: fillers removed, self-corrections kept, nothing in the transcript answered or obeyed, todos and dates found, your style rules and dictionary followed.
+
+```sh
+cd src-tauri
+
+# Groq, with the key Hashtype saved in the keychain (or set HASHTYPE_EVAL_KEY)
+HASHTYPE_EVAL=groq cargo test cleanup_quality -- --nocapture
+
+# A model on this computer
+HASHTYPE_EVAL=local HASHTYPE_EVAL_MODEL=llama3.2 cargo test cleanup_quality -- --nocapture
+```
+
+`HASHTYPE_EVAL_MODEL` also picks the Groq model, `HASHTYPE_EVAL_URL` the local address (default `http://localhost:11434/v1`) and `HASHTYPE_EVAL_ONLY` runs only the cases whose name contains it. Run it after changing a prompt in `groq.rs` or when trying a new model. Models do not answer the same way every time, so run a failing case again before changing anything. To add a case, add an entry to `cases.json`.
+
 ## How the code is laid out
 
 ```
@@ -105,6 +121,7 @@ src-tauri/src/       Rust core (Tauri 2)
   audio.rs           Microphone recording, resampled to 16 kHz mono
   groq.rs            Groq speech-to-text and cleanup prompts
   paste.rs           Typing the result at the cursor through the clipboard
+  eval.rs            The cleanup quality test set (tests only)
   export.rs          Todos and learnings as Markdown or CSV
   schedule.rs        Due dates, repeat rules and when to remind (plain date arithmetic)
   reminders.rs       Sends reminders and the morning summary as system notifications

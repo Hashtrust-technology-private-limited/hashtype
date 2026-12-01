@@ -9,6 +9,8 @@ mod audio;
 mod commands;
 mod dictionary;
 mod export;
+#[cfg(test)]
+mod eval;
 mod groq;
 mod hotkey;
 #[cfg(target_os = "macos")]
