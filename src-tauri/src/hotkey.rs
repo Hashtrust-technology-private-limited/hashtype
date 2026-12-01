@@ -43,11 +43,13 @@ pub fn spawn_commands(app: AppHandle) -> Sender<Command> {
                 run(command);
                 continue;
             }
-            // Wait a moment to see whether this press is Q for the todo panel, T or L,
-            // or just a tap, before opening the microphone.
+            // Record from this instant, so words spoken while pressing are kept. Then
+            // wait a moment to see whether this press is Q for the todo panel, T or L,
+            // or just a tap, before showing or playing anything.
+            pipeline::listen_early(&app);
             let next = rx.recv_timeout(START_GRACE).ok();
             match decide_start(next) {
-                StartDecision::Skip => {}
+                StartDecision::Skip => pipeline::drop_early(&app),
                 StartDecision::Listen(mode) => {
                     pipeline::press(&app, mode);
                     if let Some(next) = next {

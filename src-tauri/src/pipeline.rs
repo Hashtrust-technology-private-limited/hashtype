@@ -26,6 +26,9 @@ pub struct Pipeline {
     /// Whether the recording in progress began in local mode. Decided when the key goes
     /// down, so switching to Cloud mid-recording cannot send that audio to Groq.
     began_local: AtomicBool,
+    /// The microphone was opened the moment the talk key went down, before it was clear
+    /// what the press is for. See `listen_early`.
+    early: AtomicBool,
     /// Something the settings window should explain when it next opens, for example
     /// "missing-key". Held here because the window may not be listening yet.
     notice: Mutex<Option<String>>,
@@ -39,6 +42,7 @@ impl Pipeline {
             client: groq::client(),
             active: Mutex::new(None),
             began_local: AtomicBool::new(false),
+            early: AtomicBool::new(false),
             notice: Mutex::new(None),
         }
     }
@@ -72,30 +76,64 @@ fn pill(app: &AppHandle, mode: Action, state: &str, message: &str) {
     let _ = app.emit_to("pill", "pill", PillEvent { mode, state, message });
 }
 
+/// Opens the microphone as soon as the talk key goes down. People start speaking as
+/// they press, and whether the press is a dictation, a tap or the start of "open
+/// todos" is only known a moment later. Without this their first words are lost. The
+/// recording is kept by `press` or thrown away by `drop_early`.
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+pub fn listen_early(app: &AppHandle) {
+    let pipeline = app.state::<Pipeline>();
+    let active = pipeline.active.lock().unwrap();
+    if active.is_some() || pipeline.early.load(Ordering::SeqCst) {
+        return;
+    }
+    if pipeline.recorder.start().is_ok() {
+        pipeline.early.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Throws away what `listen_early` recorded: the press was not a dictation after all.
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+pub fn drop_early(app: &AppHandle) {
+    let pipeline = app.state::<Pipeline>();
+    let active = pipeline.active.lock().unwrap();
+    if pipeline.early.swap(false, Ordering::SeqCst) && active.is_none() {
+        let _ = pipeline.recorder.stop();
+    }
+}
+
 pub fn press(app: &AppHandle, mode: Action) {
     let pipeline = app.state::<Pipeline>();
     let mut active = pipeline.active.lock().unwrap();
     if active.is_some() {
         return; // key repeat, or another shortcut is already recording
     }
+    let early = pipeline.early.swap(false, Ordering::SeqCst);
+    let give_up = |message: &str| {
+        if early {
+            let _ = pipeline.recorder.stop();
+        }
+        pill(app, mode, "error", message);
+    };
     let settings = app.state::<AppState>().data.lock().unwrap().settings.clone();
     let local = settings.mode == "local";
     if local {
         if !local::ready(app) {
             explain_in_settings(app, "missing-model");
-            return pill(app, mode, "error", "Download the local speech model to start.");
+            return give_up("Download the local speech model to start.");
         }
         // Start loading the model now, so it is ready by the time the key is released.
         local::warm(app);
     } else if pipeline.keys.get().is_none() {
         explain_in_settings(app, "missing-key");
-        return pill(app, mode, "error", "Add your Groq API key to start.");
+        return give_up("Add your Groq API key to start.");
     }
-    // The start sound plays to the end first and only then does the microphone open,
-    // so the sound does not end up in the recording.
-    sound::play_start_and_wait(app);
-    match pipeline.recorder.start() {
+    // The microphone opens first and the start sound plays over it, so no speech is
+    // lost waiting for the sound. The sound is a 70 ms tick, which `is_silent` allows for.
+    let started = if early { Ok(()) } else { pipeline.recorder.start() };
+    match started {
         Ok(()) => {
+            sound::play(app, Sound::Start);
             *active = Some(mode);
             pipeline.began_local.store(local, Ordering::SeqCst);
             pill(app, mode, "listening", "");
