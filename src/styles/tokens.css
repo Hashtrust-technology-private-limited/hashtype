@@ -1,0 +1,27 @@
+/* Hashtrust design tokens, extracted from website-draft/site/css/site.css on 1 Dec 2026.
+   Light values are what the site ships today. Dark values are defined in site.css through
+   light-dark() but the site forces the light scheme; they are listed in DESIGN-SYSTEM.md.
+   Fonts: Inter Tight 500/600, Inter 400-700, IBM Plex Mono 500 (Google Fonts). */
+:root{
+  color-scheme:light;
+  /* colour */
+  --bg:#ffffff; --card:#ffffff;
+  --ink:#160828; --mid:#160828; --dk:#160828;      /* midnight: text, dark sections */
+  --muted:#425f66; --teal:#425f66;                 /* teal slate: secondary text, teal surfaces */
+  --line:rgba(22,8,40,.1);                         /* every border and divider */
+  --mint:#f4fbf3; --cream:#f4fbf3;                 /* alternate section; text on dark */
+  --sage:#e0ecde; --frs:#d7e0d7; --beige:#f5f3ee;  /* soft surfaces */
+  --frm:#160828;                                   /* midnight picture frame */
+  --y:#fcff70;                                     /* signal yellow, on midnight only */
+  --o:#ff603d;                                     /* orange accent, focus ring */
+  --ok:#1fae5b;                                    /* live dot */
+  /* type */
+  --fd:'Inter Tight',Inter,system-ui,sans-serif;   /* headings and big numbers */
+  --fb:Inter,system-ui,-apple-system,sans-serif;   /* everything else */
+  --fm:'IBM Plex Mono',ui-monospace,monospace;     /* labels inside illustrations */
+  /* elevation and motion */
+  --sh2:0 22px 50px -18px rgba(22,8,40,.45);       /* card hover, floating card */
+  --ease:cubic-bezier(.2,.7,.2,1);
+  /* layout */
+  --hh:64px;                                       /* header height */
+}

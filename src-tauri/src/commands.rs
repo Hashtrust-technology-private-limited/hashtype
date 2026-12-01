@@ -1,0 +1,220 @@
+//! Commands the web UI can call. Each change is saved, then announced with an event so
+//! every open window stays in step.
+
+use crate::{
+    shortcuts,
+    store::{now, AppState, Learning, Settings, Todo},
+};
+use serde::Deserialize;
+use tauri::{AppHandle, Emitter, State};
+use uuid::Uuid;
+
+type Res<T> = Result<T, String>;
+
+#[tauri::command]
+pub fn get_settings(state: State<AppState>) -> Settings {
+    state.data.lock().unwrap().settings.clone()
+}
+
+#[tauri::command]
+pub fn set_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> Res<()> {
+    let keys_changed = {
+        let mut data = state.data.lock().unwrap();
+        let changed = data.settings.shortcuts != settings.shortcuts;
+        data.settings = settings.clone();
+        changed
+    };
+    state.save_settings(&settings)?;
+    if keys_changed {
+        shortcuts::register_all(&app);
+    }
+    let _ = app.emit("settings-changed", ());
+    Ok(())
+}
+
+/// Shortcuts that could not be registered, usually because another app already uses them.
+#[tauri::command]
+pub fn shortcut_problems(reg: State<shortcuts::Registered>) -> Vec<String> {
+    reg.problems.lock().unwrap().clone()
+}
+
+// ---- todos ----
+
+#[tauri::command]
+pub fn list_todos(state: State<AppState>) -> Vec<Todo> {
+    state.data.lock().unwrap().todos.clone()
+}
+
+#[tauri::command]
+pub fn add_todo(
+    app: AppHandle,
+    state: State<AppState>,
+    text: String,
+    quadrant: Option<u8>,
+) -> Res<Todo> {
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        return Err("A todo needs some text.".into());
+    }
+    let todo = Todo {
+        id: Uuid::new_v4().to_string(),
+        text,
+        // Quadrant 2 (Schedule) is the default until automatic sorting arrives.
+        quadrant: quadrant.filter(|q| (1..=4).contains(q)).unwrap_or(2),
+        done: false,
+        due: None,
+        repeat: None,
+        created_at: now(),
+        done_at: None,
+    };
+    let todos = {
+        let mut data = state.data.lock().unwrap();
+        data.todos.push(todo.clone());
+        data.todos.clone()
+    };
+    state.save_todos(&todos)?;
+    let _ = app.emit("todos-changed", ());
+    Ok(todo)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TodoPatch {
+    text: Option<String>,
+    quadrant: Option<u8>,
+    done: Option<bool>,
+    /// `Some(None)` clears the value, `None` leaves it alone.
+    #[serde(default, deserialize_with = "double_option")]
+    due: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    repeat: Option<Option<String>>,
+}
+
+fn double_option<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
+}
+
+#[tauri::command]
+pub fn update_todo(app: AppHandle, state: State<AppState>, id: String, patch: TodoPatch) -> Res<()> {
+    let todos = {
+        let mut data = state.data.lock().unwrap();
+        let todo = data
+            .todos
+            .iter_mut()
+            .find(|t| t.id == id)
+            .ok_or("That todo no longer exists.")?;
+        if let Some(text) = patch.text {
+            let text = text.trim().to_string();
+            if !text.is_empty() {
+                todo.text = text;
+            }
+        }
+        if let Some(q) = patch.quadrant {
+            if (1..=4).contains(&q) {
+                todo.quadrant = q;
+            }
+        }
+        if let Some(done) = patch.done {
+            todo.done = done;
+            todo.done_at = done.then(now);
+        }
+        if let Some(due) = patch.due {
+            todo.due = due;
+        }
+        if let Some(repeat) = patch.repeat {
+            todo.repeat = repeat;
+        }
+        data.todos.clone()
+    };
+    state.save_todos(&todos)?;
+    let _ = app.emit("todos-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delete_todo(app: AppHandle, state: State<AppState>, id: String) -> Res<()> {
+    let todos = {
+        let mut data = state.data.lock().unwrap();
+        data.todos.retain(|t| t.id != id);
+        data.todos.clone()
+    };
+    state.save_todos(&todos)?;
+    let _ = app.emit("todos-changed", ());
+    Ok(())
+}
+
+// ---- learnings ----
+
+#[tauri::command]
+pub fn list_learnings(state: State<AppState>) -> Vec<Learning> {
+    state.data.lock().unwrap().learnings.clone()
+}
+
+#[tauri::command]
+pub fn add_learning(app: AppHandle, state: State<AppState>, text: String) -> Res<Learning> {
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        return Err("A learning needs some text.".into());
+    }
+    let learning = Learning {
+        id: Uuid::new_v4().to_string(),
+        text,
+        enabled: true,
+        created_at: now(),
+    };
+    let all = {
+        let mut data = state.data.lock().unwrap();
+        data.learnings.push(learning.clone());
+        data.learnings.clone()
+    };
+    state.save_learnings(&all)?;
+    let _ = app.emit("learnings-changed", ());
+    Ok(learning)
+}
+
+#[tauri::command]
+pub fn update_learning(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    text: Option<String>,
+    enabled: Option<bool>,
+) -> Res<()> {
+    let all = {
+        let mut data = state.data.lock().unwrap();
+        let item = data
+            .learnings
+            .iter_mut()
+            .find(|l| l.id == id)
+            .ok_or("That learning no longer exists.")?;
+        if let Some(text) = text {
+            let text = text.trim().to_string();
+            if !text.is_empty() {
+                item.text = text;
+            }
+        }
+        if let Some(enabled) = enabled {
+            item.enabled = enabled;
+        }
+        data.learnings.clone()
+    };
+    state.save_learnings(&all)?;
+    let _ = app.emit("learnings-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delete_learning(app: AppHandle, state: State<AppState>, id: String) -> Res<()> {
+    let all = {
+        let mut data = state.data.lock().unwrap();
+        data.learnings.retain(|l| l.id != id);
+        data.learnings.clone()
+    };
+    state.save_learnings(&all)?;
+    let _ = app.emit("learnings-changed", ());
+    Ok(())
+}

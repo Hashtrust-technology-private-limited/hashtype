@@ -1,0 +1,73 @@
+/* Hashtype window layout. Classes prefixed ht- belong to this app; everything else is
+   from the Hashtrust design system. Carried over from the approved app design (draft 5). */
+
+/* settings window */
+.ht-body{display:grid;grid-template-columns:168px minmax(0,1fr);height:100%}
+.ht-side{border-right:1px solid var(--line);padding:14px 8px;background:var(--mint);display:flex;flex-direction:column;gap:2px}
+.ht-side button{display:block;width:100%;text-align:left;padding:9px 10px;font:500 14px/1 var(--fb);color:var(--ink);border:0;background:none;border-radius:6px;cursor:pointer}
+.ht-side button.on{background:var(--mid);color:var(--y)}
+.ht-brand{display:flex;align-items:center;gap:8px;font:700 17px/1 var(--fb);letter-spacing:-.04em;padding:6px 10px 16px}
+.ht-brand svg{width:22px;height:22px}
+.ht-main{padding:24px 28px 32px;overflow-y:auto}
+.ht-main h3{font:600 21px/1.22 var(--fd);letter-spacing:-.015em;margin-bottom:4px}
+.ht-sub{font-size:13.5px;color:var(--muted);margin:0 0 6px}
+.ht-group{font:600 12.5px/1 var(--fb);color:var(--muted);margin:24px 0 8px}
+.ht-set{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:11px 0;border-top:1px solid var(--line)}
+.ht-set small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.ht-set .field{min-width:0}
+.ht-set input.field.mono{width:150px;text-align:center}
+.ht-note{font-size:12.5px;color:var(--muted);margin-top:10px}
+.ht-warn{font-size:12.5px;color:var(--ink);background:var(--mint);border:1px solid var(--line);padding:10px 12px;margin-top:12px}
+.ht-choice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ht-choice>button{border:1px solid var(--line);padding:14px 16px;text-align:left;background:var(--card);cursor:pointer;border-radius:0}
+.ht-choice b{display:flex;justify-content:space-between;align-items:center;font:600 15px/1.2 var(--fb);margin-bottom:4px}
+.ht-choice p{font-size:12.5px;line-height:1.45;color:var(--muted)}
+.ht-choice .is-on{background:var(--mid);border-color:var(--mid)}
+.ht-choice .is-on b{color:var(--y)}
+.ht-choice .is-on p{color:rgba(244,251,243,.78)}
+.ht-addrow{display:flex;gap:10px;align-items:center}
+.ht-addrow .field{flex:1}
+.ht-lrow{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+.ht-lrow>span:first-child{flex:1;user-select:text;-webkit-user-select:text}
+.ht-lrow.off>span:first-child{color:var(--muted)}
+.ht-link{border:0;background:none;padding:0;font:600 13px/1 var(--fb);color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.ht-empty{border:1px solid var(--line);background:var(--mint);padding:18px;color:var(--muted);font-size:13.5px;margin-top:14px}
+
+/* todo panel */
+.ht-panel{height:100%;display:flex;flex-direction:column;border:1px solid var(--line);background:var(--card)}
+.ht-ph{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px}
+.ht-ph b{font:600 19px/1 var(--fd);letter-spacing:-.015em}
+.ht-ph span{font-size:13px;color:var(--muted)}
+.ht-panel .ht-addrow{padding:0 16px 14px}
+.ht-axis{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);background:var(--mint)}
+.ht-axis span{padding:8px 16px;font:600 12.5px/1 var(--fb);color:var(--muted)}
+.ht-quad{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:1px;background:var(--line);border-top:1px solid var(--line);min-height:0}
+.ht-q{background:var(--card);padding:14px 16px 16px;overflow-y:auto}
+.ht-q.over{outline:1.5px dashed var(--mid);outline-offset:-4px;background:var(--mint)}
+.ht-qh{display:flex;align-items:center;gap:8px;margin-bottom:8px;font:600 14px/1 var(--fb)}
+.ht-qh span:last-child{margin-left:auto;font:500 12.5px/1 var(--fb);color:var(--muted)}
+.ht-num{display:grid;place-items:center;width:20px;height:20px;font:600 12px/1 var(--fd);border:1px solid var(--line);background:var(--card)}
+.ht-num.q1{background:var(--o);border-color:var(--o);color:#fff}
+.ht-num.q2{background:var(--y);border-color:var(--y)}
+.ht-todo{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;line-height:1.4;padding:6px 8px;margin:0 -8px;border-radius:6px}
+.ht-todo .cbox{margin-top:2px}
+.ht-todo>span{flex:1}
+.ht-todo .ht-x{border:0;background:none;padding:0 2px;color:var(--muted);font:500 15px/1.2 var(--fb);cursor:pointer;visibility:hidden}
+.ht-todo:hover,.ht-todo.sel{background:var(--mint)}
+.ht-todo:hover .ht-x,.ht-todo.sel .ht-x{visibility:visible}
+.ht-todo.sel{box-shadow:inset 2px 0 0 var(--o)}
+.ht-todo.done>span{color:var(--muted);text-decoration:line-through}
+.ht-none{font-size:13px;color:var(--muted)}
+.ht-pf{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.ht-pf b{color:var(--ink);font-weight:600}
+
+/* pill window: transparent, the pill is the only thing drawn */
+body.ht-pillwin{background:transparent}
+.ht-pillwrap{height:100%;display:grid;place-items:center}
+.pill .wave i{animation:ht-wave 1s ease-in-out infinite}
+.pill .wave i:nth-child(2){animation-delay:.12s}
+.pill .wave i:nth-child(3){animation-delay:.24s}
+.pill .wave i:nth-child(4){animation-delay:.36s}
+.pill .wave i:nth-child(5){animation-delay:.48s}
+@keyframes ht-wave{0%,100%{height:6px}50%{height:18px}}
+@media (prefers-reduced-motion:reduce){.pill .wave i{animation:none;height:10px}}

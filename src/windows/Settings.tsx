@@ -1,0 +1,240 @@
+import { useCallback, useEffect, useState } from "react";
+import * as ipc from "../lib/ipc";
+import { Mark } from "../lib/Mark";
+import type { Learning, Settings as SettingsData, Shortcuts } from "../lib/types";
+
+type Page = "General" | "AI models" | "Learnings" | "History";
+const PAGES: Page[] = ["General", "AI models", "Learnings", "History"];
+
+function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button className="switch" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />
+  );
+}
+
+function Row({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className="ht-set">
+      <div>
+        {title}
+        {hint && <small>{hint}</small>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function Settings() {
+  const [page, setPage] = useState<Page>("General");
+  const [settings, setSettings] = useState<SettingsData | null>(null);
+
+  useEffect(() => {
+    void ipc.getSettings().then(setSettings);
+  }, []);
+
+  const save = useCallback((next: SettingsData) => {
+    setSettings(next);
+    void ipc.setSettings(next);
+  }, []);
+
+  if (!settings) return null;
+
+  return (
+    <div className="ht-body">
+      <nav className="ht-side" aria-label="Settings sections">
+        <div className="ht-brand">
+          <Mark /> hashtype
+        </div>
+        {PAGES.map((p) => (
+          <button key={p} className={p === page ? "on" : ""} onClick={() => setPage(p)}>
+            {p}
+          </button>
+        ))}
+      </nav>
+      <main className="ht-main">
+        {page === "General" && <General settings={settings} save={save} />}
+        {page === "AI models" && <Models settings={settings} save={save} />}
+        {page === "Learnings" && <Learnings />}
+        {page === "History" && (
+          <>
+            <h3>History</h3>
+            <p className="ht-sub">Everything you dictate, kept on this computer for 30 days.</p>
+            <div className="ht-empty">Nothing yet. History fills in once dictation is connected.</div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+type PageProps = { settings: SettingsData; save: (s: SettingsData) => void };
+
+const SHORTCUT_ROWS: { key: keyof Shortcuts; title: string; hint: string }[] = [
+  { key: "dictate", title: "Dictate", hint: "Hold to talk. Types clean text at your cursor" },
+  { key: "todo", title: "Add a todo", hint: "Hold to talk. Saves a task to the four quadrants" },
+  { key: "learning", title: "Teach a learning", hint: "Hold to talk. Saves a style rule" },
+  { key: "openTodos", title: "Open my todos", hint: "Shows the four quadrants. Press once, no hold" },
+];
+
+function General({ settings, save }: PageProps) {
+  const [keys, setKeys] = useState(settings.shortcuts);
+  const [problems, setProblems] = useState<string[]>([]);
+
+  const checkProblems = useCallback(() => void ipc.shortcutProblems().then(setProblems), []);
+  useEffect(checkProblems, [checkProblems]);
+
+  const commit = (key: keyof Shortcuts) => {
+    const value = keys[key].trim();
+    if (!value || value === settings.shortcuts[key]) return setKeys(settings.shortcuts);
+    save({ ...settings, shortcuts: { ...settings.shortcuts, [key]: value } });
+    window.setTimeout(checkProblems, 200);
+  };
+
+  return (
+    <>
+      <h3>General</h3>
+      <p className="ht-sub">Hold a shortcut to talk. Let go when you are done.</p>
+
+      <p className="ht-group">Shortcuts</p>
+      {SHORTCUT_ROWS.map((r) => (
+        <Row key={r.key} title={r.title} hint={r.hint}>
+          <input
+            className="field mono"
+            value={keys[r.key]}
+            spellCheck={false}
+            aria-label={`${r.title} shortcut`}
+            onChange={(e) => setKeys({ ...keys, [r.key]: e.target.value })}
+            onBlur={() => commit(r.key)}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          />
+        </Row>
+      ))}
+      <p className="ht-note">
+        Type a combination such as Alt+Shift+D. Single-key shortcuts such as Right Option arrive with the
+        recording step.
+      </p>
+      {problems.length > 0 && (
+        <div className="ht-warn" role="alert">
+          These shortcuts could not be set, usually because another app uses them: {problems.join("; ")}
+        </div>
+      )}
+
+      <p className="ht-group">Dictation</p>
+      <Row title="Clean up my text" hint="Off types your exact words">
+        <Switch on={settings.cleanUpText} label="Clean up my text" onChange={(v) => save({ ...settings, cleanUpText: v })} />
+      </Row>
+      <Row title="Find todos in what I say" hint="Adds a todo when you commit to something">
+        <Switch on={settings.findTodos} label="Find todos in what I say" onChange={(v) => save({ ...settings, findTodos: v })} />
+      </Row>
+      <Row title="Sounds" hint="Soft cues for start, stop, saved and reminders">
+        <Switch on={settings.sounds} label="Sounds" onChange={(v) => save({ ...settings, sounds: v })} />
+      </Row>
+
+      <p className="ht-group">Todo reminders</p>
+      <Row title="Remind me on the due date at">
+        <input
+          className="field"
+          type="time"
+          value={settings.reminderTime}
+          aria-label="Reminder time"
+          onChange={(e) => e.target.value && save({ ...settings, reminderTime: e.target.value })}
+        />
+      </Row>
+      <Row title="Morning summary" hint="One notification with today and overdue">
+        <Switch on={settings.morningSummary} label="Morning summary" onChange={(v) => save({ ...settings, morningSummary: v })} />
+      </Row>
+    </>
+  );
+}
+
+function Models({ settings, save }: PageProps) {
+  const choice = (mode: SettingsData["mode"], title: string, text: string) => (
+    <button
+      className={settings.mode === mode ? "is-on" : ""}
+      aria-pressed={settings.mode === mode}
+      onClick={() => save({ ...settings, mode })}
+    >
+      <b>
+        {title} {settings.mode === mode && <span className="tag">Selected</span>}
+      </b>
+      <p>{text}</p>
+    </button>
+  );
+  return (
+    <>
+      <h3>AI models</h3>
+      <p className="ht-sub">Choose where your voice is turned into text.</p>
+
+      <p className="ht-group">Where the AI runs</p>
+      <div className="ht-choice">
+        {choice("cloud", "Cloud", "Fastest. Audio goes to Groq with your own key.")}
+        {choice("local", "Local", "Private. Everything stays on this computer.")}
+      </div>
+
+      <p className="ht-group">Cloud</p>
+      <Row title="Groq API key" hint="Will be stored in your system keychain">
+        <span className="tag s">Next build step</span>
+      </Row>
+      <Row title="Speech model">
+        <span className="field mono">{settings.speechModel}</span>
+      </Row>
+      <Row title="Cleanup model">
+        <span className="field mono">{settings.cleanupModel}</span>
+      </Row>
+
+      <p className="ht-group">Local</p>
+      <Row title="Speech model" hint="Parakeet v3, downloaded once">
+        <span className="tag s">Later build step</span>
+      </Row>
+    </>
+  );
+}
+
+function Learnings() {
+  const [items, setItems] = useState<Learning[]>([]);
+  const [draft, setDraft] = useState("");
+
+  const refresh = useCallback(() => void ipc.listLearnings().then(setItems), []);
+  useEffect(() => {
+    refresh();
+    return ipc.on("learnings-changed", refresh);
+  }, [refresh]);
+
+  const add = () => {
+    if (!draft.trim()) return;
+    void ipc.addLearning(draft);
+    setDraft("");
+  };
+
+  return (
+    <>
+      <h3>Learnings</h3>
+      <p className="ht-sub">Style rules Hashtype follows every time it cleans up your text.</p>
+      <p className="ht-group">Add a rule</p>
+      <div className="ht-addrow">
+        <input
+          className="field"
+          placeholder="For example: write numbers as digits"
+          value={draft}
+          aria-label="New learning"
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+        />
+        <button className="btn dk compact" onClick={add} disabled={!draft.trim()}>
+          Add
+        </button>
+      </div>
+      <p className="ht-group">Your rules</p>
+      {items.length === 0 && <div className="ht-empty">No rules yet.</div>}
+      {items.map((l) => (
+        <div key={l.id} className={`ht-lrow${l.enabled ? "" : " off"}`}>
+          <span>{l.text}</span>
+          <button className="ht-link" onClick={() => void ipc.deleteLearning(l.id)}>
+            Delete
+          </button>
+          <Switch on={l.enabled} label={`Use rule: ${l.text}`} onChange={(v) => void ipc.updateLearning(l.id, { enabled: v })} />
+        </div>
+      ))}
+    </>
+  );
+}

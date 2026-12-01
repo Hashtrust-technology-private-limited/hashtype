@@ -1,0 +1,20 @@
+/* Base layer for the app windows. Values come from the Hashtrust design system
+   (tokens.css, and the button, tag and dot parts of the website stylesheet). */
+*{box-sizing:border-box;min-width:0}
+html,body,#root{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--fb);-webkit-font-smoothing:antialiased;overflow:hidden;user-select:none;-webkit-user-select:none;cursor:default}
+h1,h2,h3,h4{font-family:var(--fd);font-weight:500;line-height:1.08;letter-spacing:-.025em;margin:0}
+p{margin:0}
+button{font:inherit;color:inherit}
+input,textarea{user-select:text;-webkit-user-select:text}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:50px;padding:0 26px;font:600 15px/1 var(--fb);text-decoration:none;border:1px solid transparent;border-radius:0;cursor:pointer;transition:background .2s,color .2s}
+.btn.dk{background:var(--mid);color:var(--y)}
+.btn.dk:hover{background:#2a1647}
+.btn.y{background:var(--y);color:var(--mid)}
+.btn.ol{border-color:currentColor;background:transparent}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--o);outline-offset:3px}
+.tag{display:inline-flex;align-items:center;gap:6px;font:600 12px/1 var(--fb);padding:5px 8px;border-radius:4px;background:var(--y);color:var(--mid);white-space:nowrap}
+.tag.o{background:var(--o);color:#fff}
+.tag.s{background:var(--sage);color:var(--mid)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none;display:inline-block}

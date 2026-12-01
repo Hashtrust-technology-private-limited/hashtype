@@ -1,0 +1,51 @@
+export interface Shortcuts {
+  dictate: string;
+  todo: string;
+  learning: string;
+  openTodos: string;
+}
+
+export interface Settings {
+  shortcuts: Shortcuts;
+  cleanUpText: boolean;
+  findTodos: boolean;
+  sounds: boolean;
+  mode: "cloud" | "local";
+  speechModel: string;
+  cleanupModel: string;
+  reminderTime: string;
+  morningSummary: boolean;
+}
+
+export type Quadrant = 1 | 2 | 3 | 4;
+
+export interface Todo {
+  id: string;
+  text: string;
+  quadrant: Quadrant;
+  done: boolean;
+  due?: string | null;
+  repeat?: string | null;
+  createdAt: number;
+  doneAt?: number | null;
+}
+
+export interface Learning {
+  id: string;
+  text: string;
+  enabled: boolean;
+  createdAt: number;
+}
+
+export type PillMode = "dictate" | "todo" | "learning";
+export interface PillEvent {
+  mode: PillMode;
+  state: "listening" | "released";
+}
+
+export const QUADRANTS: { n: Quadrant; name: string }[] = [
+  { n: 1, name: "Do" },
+  { n: 2, name: "Schedule" },
+  { n: 3, name: "Delegate" },
+  { n: 4, name: "Limit" },
+];
