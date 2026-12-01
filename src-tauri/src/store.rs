@@ -20,7 +20,7 @@ pub struct Shortcuts {
 
 impl Shortcuts {
     /// Ordinary key combinations, handled by the system's global shortcut service.
-    /// Used on Linux until it gets a single-key watcher too.
+    /// Used on Linux, where only dictate can be a single key, and only under X11.
     pub fn combos() -> Self {
         Self {
             dictate: "Alt+Shift+D".into(),
@@ -58,6 +58,13 @@ impl Default for Shortcuts {
             Self::right_option()
         } else if cfg!(target_os = "windows") {
             Self::right_control()
+        } else if crate::hotkey::supported() {
+            // Linux in an X11 session: the watcher there cannot hide a letter from the
+            // app that has the cursor, so only dictate is a single key.
+            Self {
+                dictate: "RightControl".into(),
+                ..Self::combos()
+            }
         } else {
             Self::combos()
         }
@@ -224,7 +231,10 @@ impl AppState {
         // Builds from before a system had its single talk key used key combinations as
         // a stand-in. Move anyone still on those untouched defaults to the talk key.
         // Shortcuts the person changed are theirs and stay.
-        let moved = Shortcuts::default() != Shortcuts::combos() && settings.shortcuts == Shortcuts::combos();
+        // Not on Linux, where a combination is still the only choice under Wayland.
+        let moved = !cfg!(target_os = "linux")
+            && Shortcuts::default() != Shortcuts::combos()
+            && settings.shortcuts == Shortcuts::combos();
         if moved {
             settings.shortcuts = Shortcuts::default();
         }

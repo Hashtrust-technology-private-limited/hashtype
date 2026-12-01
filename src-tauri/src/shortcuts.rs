@@ -31,7 +31,7 @@ pub struct Registered {
 
 /// Works out the single-key setup from the four shortcuts, if dictate is a key such as
 /// "RightOption". Shortcuts that do not fit it are returned as problems.
-fn single_key_config(keys: &crate::store::Shortcuts) -> (Option<Config>, Vec<String>) {
+fn single_key_config(keys: &crate::store::Shortcuts, hides_keys: bool) -> (Option<Config>, Vec<String>) {
     let Some(dictate) = hotkey::parse(&keys.dictate) else {
         return (None, Vec::new());
     };
@@ -53,6 +53,11 @@ fn single_key_config(keys: &crate::store::Shortcuts) -> (Option<Config>, Vec<Str
         return (None, problems);
     }
     let mut letter_for = |text: &String| match hotkey::parse(text) {
+        Some(_) if !hides_keys => {
+            // The letter would also be typed into the app that has the cursor.
+            problems.push(format!("{text}: on Linux only dictate can be one key. Use a combination such as Alt+Shift+T"));
+            None
+        }
         Some(b) if b.trigger == dictate.trigger && b.letter.is_some() => b.letter,
         Some(_) => {
             problems.push(format!("{text}: must be {} plus one letter", keys.dictate));
@@ -86,9 +91,9 @@ pub fn register_all(app: &AppHandle) {
     let _ = gs.unregister_all();
 
     let mut by_id = HashMap::new();
-    // Single-key shortcuts need the keyboard watcher, which Linux does not have yet.
-    let (single_key, mut problems) = if hotkey::SUPPORTED {
-        single_key_config(&keys)
+    // Single-key shortcuts need the keyboard watcher.
+    let (single_key, mut problems) = if hotkey::supported() {
+        single_key_config(&keys, hotkey::HIDES_KEYS)
     } else {
         (None, Vec::new())
     };
@@ -100,8 +105,8 @@ pub fn register_all(app: &AppHandle) {
         (Action::OpenTodos, &keys.open_todos),
     ] {
         if hotkey::parse(combo).is_some() {
-            if !hotkey::SUPPORTED {
-                problems.push(format!("{combo}: single-key shortcuts do not work on Linux yet"));
+            if !hotkey::supported() {
+                problems.push(format!("{combo}: single-key shortcuts need an X11 session on Linux. Use a combination such as Alt+Shift+D"));
             } else if single_key.is_none() && !problems.iter().any(|p| p.starts_with(combo.as_str())) {
                 // For example dictate was changed to a combination, which leaves
                 // "RightOption+T" with no talk key to hang off.
@@ -155,7 +160,7 @@ mod tests {
 
     #[test]
     fn right_option_defaults_make_a_full_single_key_setup() {
-        let (config, problems) = single_key_config(&Shortcuts::right_option());
+        let (config, problems) = single_key_config(&Shortcuts::right_option(), true);
         assert!(problems.is_empty());
         assert_eq!(
             config,
@@ -170,7 +175,20 @@ mod tests {
 
     #[test]
     fn combinations_do_not_use_the_single_key_watcher() {
-        assert_eq!(single_key_config(&Shortcuts::combos()), (None, vec![]));
+        assert_eq!(single_key_config(&Shortcuts::combos(), true), (None, vec![]));
+    }
+
+    #[test]
+    fn where_keys_cannot_be_hidden_only_dictate_is_a_single_key() {
+        let (config, problems) = single_key_config(&Shortcuts::right_control(), false);
+        let config = config.unwrap();
+        assert_eq!((config.todo, config.learning, config.open_todos), (None, None, None));
+        assert_eq!(problems.len(), 3);
+
+        let keys = Shortcuts { dictate: "RightControl".into(), ..Shortcuts::combos() };
+        let (config, problems) = single_key_config(&keys, false);
+        assert_eq!(config.unwrap().trigger, hotkey::Trigger::RightControl);
+        assert!(problems.is_empty());
     }
 
     #[test]
@@ -178,7 +196,7 @@ mod tests {
         let mut keys = Shortcuts::right_option();
         keys.learning = "RightOption+T".into();
         keys.open_todos = "RightOption+T".into();
-        let (config, problems) = single_key_config(&keys);
+        let (config, problems) = single_key_config(&keys, true);
         let config = config.unwrap();
         assert_eq!(config.todo, Some('T'));
         assert_eq!(config.learning, None);
@@ -191,7 +209,7 @@ mod tests {
         let mut keys = Shortcuts::right_option();
         keys.open_todos = "Alt+Shift+Q".into(); // fine: an ordinary combination
         keys.learning = "RightControl+L".into(); // wrong talk key
-        let (config, problems) = single_key_config(&keys);
+        let (config, problems) = single_key_config(&keys, true);
         let config = config.unwrap();
         assert_eq!(config.open_todos, None);
         assert_eq!(config.learning, None);

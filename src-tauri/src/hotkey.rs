@@ -3,10 +3,8 @@
 //! listening hands-free, Esc to cancel.
 //!
 //! This file is the decision logic only, so it can be tested on any system. The part
-//! that actually watches the keyboard is per system (`hotkey_mac.rs`, `hotkey_win.rs`).
-
-// Linux has no watcher yet, so nothing there uses the decision logic.
-#![cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+//! that actually watches the keyboard is per system (`hotkey_mac.rs`, `hotkey_win.rs`,
+//! `hotkey_linux.rs`).
 
 use crate::{pipeline, shortcuts::Action, windows};
 use std::{
@@ -22,8 +20,19 @@ use tauri::AppHandle;
 /// The shortcuts the watcher should react to. `None` switches it off.
 pub type SharedConfig = Arc<Mutex<Option<Config>>>;
 
-/// Whether this system has a keyboard watcher for single-key shortcuts.
-pub const SUPPORTED: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+/// Whether single-key shortcuts work here. macOS and Windows always have a keyboard
+/// watcher. Linux has one in an X11 session.
+pub fn supported() -> bool {
+    #[cfg(target_os = "linux")]
+    return crate::hotkey_linux::x11_session();
+    #[cfg(not(target_os = "linux"))]
+    return true;
+}
+
+/// Whether the watcher can hide a key from the app that has the focus. Where it cannot,
+/// a letter pressed with the talk key would also be typed, so only dictate can be a
+/// single key.
+pub const HIDES_KEYS: bool = cfg!(not(target_os = "linux"));
 
 /// Starts the thread that carries out what the watcher decides, and returns the way to
 /// send it commands. They run on their own thread so the watcher's callback returns at
