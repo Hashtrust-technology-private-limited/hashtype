@@ -96,11 +96,15 @@ export function dayFromNow(days: number, current?: string | null, now = new Date
   return join(ymd(d), current ? timePart(current) : "");
 }
 
-/** Three hours from now, on the next half hour. */
+/** Three hours from now, on the next half hour, but never past 11:30 pm so it stays today.
+ *  Matches `later_today` in the core, which the notification's button uses. */
 export function laterToday(now = new Date()): string {
   const d = new Date(now.getTime() + 3 * 60 * 60 * 1000);
   d.setMinutes(d.getMinutes() > 30 ? 60 : d.getMinutes() > 0 ? 30 : 0, 0, 0);
-  return join(ymd(d), hm(d));
+  const last = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 30);
+  const soonest = new Date(now.getTime() + 60_000);
+  const at = new Date(Math.max(Math.min(d.getTime(), last.getTime()), soonest.getTime()));
+  return join(ymd(now), hm(at));
 }
 
 /** Puts a date and a time from two inputs back into one due value. */

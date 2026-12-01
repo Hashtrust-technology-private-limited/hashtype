@@ -134,7 +134,18 @@ export const updateTodo = (todoId: string, patch: TodoPatch) =>
   });
 
 /** Skips this round of a repeating todo: it moves to its next date. */
-export const skipTodo = (todoId: string) => call<void>("skip_todo", { id: todoId }, () => announce("todos-changed"));
+export const skipTodo = (todoId: string) =>
+  call<void>("skip_todo", { id: todoId }, () => {
+    // Sample data only: a rough next date. The real rules are in the core's schedule.rs.
+    const t = mock.todos.find((x) => x.id === todoId);
+    if (t?.due && t.repeat) {
+      const days = t.repeat.startsWith("weekly") ? 7 : t.repeat.startsWith("monthly") ? 30 : 1;
+      const d = new Date(`${t.due.slice(0, 10)}T12:00`);
+      d.setDate(d.getDate() + days);
+      t.due = d.toLocaleDateString("en-CA") + t.due.slice(10);
+    }
+    announce("todos-changed");
+  });
 
 export const deleteTodo = (todoId: string) =>
   call<void>("delete_todo", { id: todoId }, () => {

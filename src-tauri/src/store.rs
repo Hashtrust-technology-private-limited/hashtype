@@ -110,6 +110,10 @@ pub struct Todo {
     /// the due date, as snooze does, makes the todo remind again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reminded_for: Option<String>,
+    /// On a ticked-off round of a repeating todo: the id of the round it opened, so
+    /// un-ticking can take that round back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_id: Option<String>,
     pub created_at: u64,
     #[serde(default)]
     pub done_at: Option<u64>,
@@ -218,8 +222,10 @@ impl AppState {
     pub fn save_settings(&self, v: &Settings) -> Result<(), String> {
         self.write("settings.json", v)
     }
-    pub fn save_todos(&self, v: &[Todo]) -> Result<(), String> {
-        self.write("todos.json", &v)
+    /// Takes the locked data, so the file is always written by whoever holds the lock
+    /// and an older copy of the list can never be saved over a newer one.
+    pub fn save_todos(&self, data: &Data) -> Result<(), String> {
+        self.write("todos.json", &data.todos)
     }
     pub fn save_last_summary(&self, date: &str) -> Result<(), String> {
         self.write("summary.json", &date)

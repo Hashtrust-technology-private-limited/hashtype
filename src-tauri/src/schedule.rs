@@ -60,6 +60,8 @@ const DAYS: [(&str, Weekday); 7] = [
     ("sun", Weekday::Sun),
 ];
 
+const DAY_NAMES: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+
 impl Repeat {
     /// `on` fills in the day for a bare "weekly" or "monthly".
     pub fn parse(s: &str, on: NaiveDate) -> Option<Self> {
@@ -74,8 +76,9 @@ impl Repeat {
             ("weekly", None) => Some(Self::Weekly(on.weekday())),
             ("weekly", Some(day)) => DAYS
                 .iter()
-                .find(|(name, _)| day.starts_with(name))
-                .map(|(_, d)| Self::Weekly(*d)),
+                .zip(DAY_NAMES)
+                .find(|((short, _), long)| day == *short || day == *long)
+                .map(|((_, d), _)| Self::Weekly(*d)),
             ("monthly", None) => Some(Self::Monthly(on.day())),
             ("monthly", Some(day)) => day.parse().ok().filter(|d| (1..=31).contains(d)).map(Self::Monthly),
             ("every", Some(n)) => match n.parse().ok()? {
@@ -164,7 +167,14 @@ pub fn normalise(due: Option<&str>, repeat: Option<&str>, today: NaiveDate) -> (
 pub fn next_due(due: Option<&str>, repeat: &str, today: NaiveDate) -> Option<String> {
     let due = due.and_then(Due::parse).unwrap_or(Due { date: today, time: None });
     let rule = Repeat::parse(repeat, due.date)?;
-    Some(due.on(rule.next_after(due.date.max(today))).format())
+    // "Every N days" counts from the day it was done, even when that was early. The
+    // calendar rules count from the round that was due, so doing Monday's early does
+    // not bring Monday back.
+    let after = match rule {
+        Repeat::Every(_) => today,
+        _ => due.date.max(today),
+    };
+    Some(due.on(rule.next_after(after)).format())
 }
 
 pub fn parse_time(s: &str) -> NaiveTime {
@@ -182,11 +192,12 @@ pub enum Remind {
 }
 
 /// What to do about one open todo's reminder. A todo with a time is reminded then. A
-/// todo with only a date is reminded at `day_time`, unless the morning summary is on,
-/// which already lists it. A reminder missed while the computer was off still arrives
-/// later the same day, but not on a later day: by then the todo shows as overdue.
-pub fn remind(due: &Due, day_time: NaiveTime, summary_on: bool, now: NaiveDateTime) -> Remind {
-    if due.time.is_none() && summary_on {
+/// todo with only a date is reminded at `day_time`, unless today's morning summary is
+/// still to come (`summary_pending`): the summary lists it and marks it as reminded. A
+/// reminder missed while the computer was off still arrives later the same day, but not
+/// on a later day: by then the todo shows as overdue.
+pub fn remind(due: &Due, day_time: NaiveTime, summary_pending: bool, now: NaiveDateTime) -> Remind {
+    if due.time.is_none() && summary_pending {
         return Remind::NotYet;
     }
     let at = due.date.and_time(due.time.unwrap_or(day_time));
@@ -197,6 +208,32 @@ pub fn remind(due: &Due, day_time: NaiveTime, summary_on: bool, now: NaiveDateTi
     } else {
         Remind::Skip
     }
+}
+
+/// Whether a todo with a date but no time has had its reminder moment already.
+pub fn reminder_passed(due: &Due, day_time: NaiveTime, now: NaiveDateTime) -> bool {
+    due.time.is_none() && now >= due.date.and_time(day_time)
+}
+
+/// Snooze "later today": three hours on, rounded up to the half hour, but never past
+/// 11:30 pm so it stays today. Late in the evening that is at least a minute from now.
+pub fn later_today(now: NaiveDateTime) -> String {
+    use chrono::Timelike;
+    let target = now + Duration::hours(3);
+    let rounded = match target.minute() {
+        0 => target,
+        1..=30 => target.with_minute(30).unwrap_or(target),
+        _ => (target + Duration::hours(1)).with_minute(0).unwrap_or(target),
+    };
+    let last = now.date().and_hms_opt(23, 30, 0).unwrap_or(now);
+    let at = rounded.min(last).max(now + Duration::minutes(1));
+    Due { date: at.date(), time: Some(at.time()) }.format()
+}
+
+/// Snooze by whole days from today, keeping the time the todo already has.
+pub fn days_from(today: NaiveDate, days: i64, due: Option<&str>) -> String {
+    let time = due.and_then(Due::parse).and_then(|d| d.time);
+    Due { date: today + Duration::days(days), time }.format()
 }
 
 /// How many open todos are due today and how many are overdue from earlier days.
@@ -265,7 +302,7 @@ mod tests {
         assert_eq!(Repeat::parse("Weekly:Monday", d(TODAY)).unwrap().format(), "weekly:mon");
         assert_eq!(Repeat::parse("monthly", d(TODAY)).unwrap().format(), "monthly:1");
         assert_eq!(Repeat::parse("every:1", d(TODAY)).unwrap().format(), "daily");
-        for bad in ["yearly", "weekly:someday", "monthly:0", "monthly:32", "every:0", "every:x", ""] {
+        for bad in ["yearly", "weekly:someday", "weekly:monkey", "weekly:mo", "monthly:0", "monthly:32", "every:0", "every:x", ""] {
             assert!(Repeat::parse(bad, d(TODAY)).is_none(), "{bad}");
         }
     }
@@ -298,6 +335,8 @@ mod tests {
         // Done late: the next one in the future, not the rounds that were missed.
         assert_eq!(next_due(Some("2026-11-02"), "weekly:mon", today).unwrap(), "2026-12-07");
         assert_eq!(next_due(Some("2026-11-20"), "every:3", today).unwrap(), "2026-12-04");
+        // "Every 3 days" done early counts from the day it was done.
+        assert_eq!(next_due(Some("2026-12-05"), "every:3", today).unwrap(), "2026-12-04");
         assert_eq!(next_due(None, "daily", today).unwrap(), "2026-12-02");
         assert!(next_due(Some("2026-12-01"), "sometimes", today).is_none());
     }
@@ -333,8 +372,24 @@ mod tests {
         let dated = Due::parse("2026-12-01").unwrap();
         assert_eq!(remind(&dated, nine, false, dt("2026-12-01T08:59")), Remind::NotYet);
         assert_eq!(remind(&dated, nine, false, dt("2026-12-01T09:00")), Remind::Notify);
-        // With the morning summary on, that one notification covers it.
+        // While the morning summary is still to come, it will cover this one.
         assert_eq!(remind(&dated, nine, true, dt("2026-12-01T09:00")), Remind::NotYet);
+        assert!(reminder_passed(&dated, nine, dt("2026-12-01T09:00")));
+        assert!(!reminder_passed(&dated, nine, dt("2026-12-01T08:59")));
+        assert!(!reminder_passed(&timed, nine, dt("2026-12-01T21:00")));
+    }
+
+    #[test]
+    fn snoozing_until_later_today_stays_today() {
+        assert_eq!(later_today(dt("2026-12-01T14:58")), "2026-12-01T18:00");
+        assert_eq!(later_today(dt("2026-12-01T09:00")), "2026-12-01T12:00");
+        assert_eq!(later_today(dt("2026-12-01T09:10")), "2026-12-01T12:30");
+        assert_eq!(later_today(dt("2026-12-01T21:40")), "2026-12-01T23:30");
+        assert_eq!(later_today(dt("2026-12-01T23:45")), "2026-12-01T23:46");
+        let today = d(TODAY);
+        assert_eq!(days_from(today, 1, Some("2026-12-01T16:00")), "2026-12-02T16:00");
+        assert_eq!(days_from(today, 7, Some("2026-11-20")), "2026-12-08");
+        assert_eq!(days_from(today, 1, None), "2026-12-02");
     }
 
     #[test]

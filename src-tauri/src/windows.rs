@@ -42,6 +42,14 @@ pub fn toggle_todos(app: &AppHandle) {
         let _ = w.hide();
         return;
     }
+    show_todos(app);
+}
+
+/// Opens the todo panel, or brings it forward if it is already open.
+pub fn show_todos(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("todos") else {
+        return;
+    };
     let scale = w.scale_factor().unwrap_or(1.0);
     place(&w, |sw, _sh, ww, _wh| (sw - ww - MARGIN * scale, (MARGIN + 28.0) * scale));
     let _ = w.show();

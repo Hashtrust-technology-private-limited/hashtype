@@ -1,85 +1,186 @@
 //! Sends todo reminders and the morning summary as system notifications. A background
 //! thread looks at the list a few times a minute; `schedule.rs` decides what is due.
+//! A reminder has Done, Later today and Tomorrow buttons, handled here too.
 
 use crate::{
+    commands::{self, TodoPatch},
     schedule::{self, Due, Remind},
     sound,
     store::{local_now, AppState},
+    windows,
 };
 use std::{thread, time::Duration};
 use tauri::{AppHandle, Manager};
-use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_notification::{Action, ActionPerformed, ActionType, NotificationExt};
 
 const EVERY: Duration = Duration::from_secs(20);
 const QUADRANTS: [&str; 4] = ["1 · Do", "2 · Schedule", "3 · Delegate", "4 · Limit"];
+/// The buttons on a todo reminder.
+const ACTIONS: &str = "todo-reminder";
+/// Where the notification carries the todo's id.
+const TODO_ID: &str = "todoId";
 
 pub fn start(app: AppHandle) {
-    thread::spawn(move || {
-        // Asks once; the system remembers the answer.
-        let _ = app.notification().request_permission();
-        loop {
-            check(&app);
-            thread::sleep(EVERY);
-        }
+    let notifications = app.notification();
+    let _ = notifications.register_action_types(vec![ActionType::builder(ACTIONS)
+        .actions(vec![
+            Action::builder("done", "Done").build(),
+            Action::builder("later", "Later today").build(),
+            Action::builder("tomorrow", "Tomorrow").build(),
+        ])
+        .build()]);
+    let handle = app.clone();
+    let _ = notifications.on_action(move |performed| on_action(&handle, performed));
+
+    thread::spawn(move || loop {
+        check(&app);
+        thread::sleep(EVERY);
     });
+}
+
+/// A button on a reminder was pressed, or the notification itself was clicked.
+fn on_action(app: &AppHandle, performed: &ActionPerformed) {
+    let id = performed
+        .notification()
+        .and_then(|n| n.extra().get(TODO_ID))
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let now = local_now();
+    let due_now = |id: &str| {
+        let state = app.state::<AppState>();
+        let data = state.data.lock().unwrap();
+        data.todos.iter().find(|t| t.id == id).and_then(|t| t.due.clone())
+    };
+    let patch = match (performed.action_id(), &id) {
+        ("done", Some(_)) => TodoPatch { done: Some(true), ..Default::default() },
+        ("later", Some(_)) => TodoPatch { due: Some(Some(schedule::later_today(now))), ..Default::default() },
+        ("tomorrow", Some(id)) => TodoPatch {
+            due: Some(Some(schedule::days_from(now.date(), 1, due_now(id).as_deref()))),
+            ..Default::default()
+        },
+        // A click on the notification itself opens the list.
+        _ => {
+            let app = app.clone();
+            let _ = app.clone().run_on_main_thread(move || windows::show_todos(&app));
+            return;
+        }
+    };
+    if let Some(id) = id {
+        let _ = commands::patch_todo(app, &id, patch);
+    }
+}
+
+/// One notification to send, and what to record once it has gone out.
+enum Note {
+    /// A reminder for the todo with this id, sent for this due value.
+    Todo { id: String, due: String, title: String, body: String },
+    /// The morning summary, which stands in for the reminders of the todos it counted
+    /// as due today with no time (id and due value of each).
+    Summary { text: String, covers: Vec<(String, String)> },
 }
 
 fn check(app: &AppHandle) {
     let state = app.state::<AppState>();
     let now = local_now();
     let today = now.date().format("%Y-%m-%d").to_string();
-    // Title and body of each notification to send.
-    let mut notes: Vec<(String, String)> = Vec::new();
-    let mut changed_todos = None;
-    let mut summary_sent = false;
+    let mut notes = Vec::new();
     {
         let mut data = state.data.lock().unwrap();
         let day_time = schedule::parse_time(&data.settings.reminder_time);
-        let summary_on = data.settings.morning_summary;
+        let summary_pending = data.settings.morning_summary && data.last_summary != today;
 
-        if summary_on && now.time() >= day_time && data.last_summary != today {
-            let dues = data.todos.iter().filter(|t| !t.done).filter_map(|t| t.due.as_deref());
-            let (due_today, overdue) = schedule::summary_counts(dues, now.date());
-            if let Some(text) = schedule::summary_text(due_today, overdue) {
-                notes.push(("Hashtype todos".into(), text));
+        if summary_pending && now.time() >= day_time {
+            let open = || data.todos.iter().filter(|t| !t.done);
+            let (due_today, overdue) = schedule::summary_counts(open().filter_map(|t| t.due.as_deref()), now.date());
+            let covers = open()
+                .filter(|t| t.due.as_deref() == Some(today.as_str()))
+                .map(|t| (t.id.clone(), today.clone()))
+                .collect();
+            match schedule::summary_text(due_today, overdue) {
+                Some(text) => notes.push(Note::Summary { text, covers }),
+                // Nothing to say today. Remember that, so it is not worked out again.
+                None => {
+                    data.last_summary = today.clone();
+                    let _ = state.save_last_summary(&today);
+                }
             }
-            data.last_summary = today.clone();
-            summary_sent = true;
         }
 
-        let mut changed = false;
+        let mut skipped = false;
         for todo in data.todos.iter_mut().filter(|t| !t.done) {
             let Some(raw) = todo.due.clone() else { continue };
             if todo.reminded_for.as_deref() == Some(raw.as_str()) {
                 continue;
             }
             let Some(due) = Due::parse(&raw) else { continue };
-            match schedule::remind(&due, day_time, summary_on, now) {
-                Remind::NotYet => continue,
+            match schedule::remind(&due, day_time, summary_pending, now) {
+                Remind::NotYet => {}
                 Remind::Notify => {
                     let quadrant = QUADRANTS[(todo.quadrant.clamp(1, 4) - 1) as usize];
-                    notes.push((todo.text.clone(), format!("{} · {quadrant}", schedule::due_phrase(&due))));
+                    notes.push(Note::Todo {
+                        id: todo.id.clone(),
+                        title: todo.text.clone(),
+                        body: format!("{} · {quadrant}", schedule::due_phrase(&due)),
+                        due: raw,
+                    });
                 }
-                Remind::Skip => {}
+                Remind::Skip => {
+                    todo.reminded_for = Some(raw);
+                    skipped = true;
+                }
             }
-            todo.reminded_for = Some(raw);
-            changed = true;
         }
-        if changed {
-            changed_todos = Some(data.todos.clone());
+        if skipped {
+            let _ = state.save_todos(&data);
         }
-    }
-    if let Some(todos) = changed_todos {
-        let _ = state.save_todos(&todos);
-    }
-    if summary_sent {
-        let _ = state.save_last_summary(&today);
     }
     if notes.is_empty() {
         return;
     }
-    for (title, body) in notes {
-        let _ = app.notification().builder().title(title).body(body).show();
+
+    // Send outside the lock, then record only what went out. Anything that could not be
+    // handed to the system is tried again on the next pass.
+    let sent: Vec<Note> = notes
+        .into_iter()
+        .filter(|note| {
+            let builder = app.notification().builder();
+            let builder = match note {
+                Note::Todo { id, title, body, .. } => builder
+                    .title(title)
+                    .body(body)
+                    .action_type_id(ACTIONS)
+                    .extra(TODO_ID, id),
+                Note::Summary { text, .. } => builder.title("Hashtype todos").body(text),
+            };
+            builder.show().is_ok()
+        })
+        .collect();
+    if sent.is_empty() {
+        return;
+    }
+    {
+        let mut data = state.data.lock().unwrap();
+        // A todo is marked only if its date is still the one the reminder was for.
+        let mut mark = |id: &str, due: &str| {
+            if let Some(todo) = data.todos.iter_mut().find(|t| t.id == id && t.due.as_deref() == Some(due)) {
+                todo.reminded_for = Some(due.to_string());
+            }
+        };
+        let mut summary_sent = false;
+        for note in &sent {
+            match note {
+                Note::Todo { id, due, .. } => mark(id, due),
+                Note::Summary { covers, .. } => {
+                    covers.iter().for_each(|(id, due)| mark(id, due));
+                    summary_sent = true;
+                }
+            }
+        }
+        if summary_sent {
+            data.last_summary = today.clone();
+            let _ = state.save_last_summary(&today);
+        }
+        let _ = state.save_todos(&data);
     }
     sound::play_reminder(app);
 }

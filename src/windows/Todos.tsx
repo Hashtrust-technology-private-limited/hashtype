@@ -11,9 +11,17 @@ interface Menu {
   x: number;
   y: number;
   view: MenuView;
+  /** The due value as last set from this menu, ahead of the list catching up. */
+  due?: string | null;
 }
 const MENU_W = 236;
 const MENU_H = 330;
+
+/** Keeps the menu inside the window. */
+const place = (x: number, y: number) => ({
+  x: Math.max(8, Math.min(x, window.innerWidth - MENU_W - 8)),
+  y: Math.max(8, Math.min(y, window.innerHeight - MENU_H - 8)),
+});
 
 /** The four-quadrant panel that opens from the menu bar icon or the Open todos shortcut. */
 export function Todos() {
@@ -59,7 +67,7 @@ export function Todos() {
   const askRemove = useCallback(
     (todo: Todo, at?: { x: number; y: number }) => {
       if (todo.repeat && !todo.done) {
-        setMenu({ id: todo.id, x: at?.x ?? 200, y: at?.y ?? 160, view: "delete" });
+        setMenu({ id: todo.id, ...place(at?.x ?? 200, at?.y ?? 160), view: "delete" });
       } else {
         remove(todo);
       }
@@ -132,12 +140,7 @@ export function Todos() {
   const openMenu = (e: React.MouseEvent, t: Todo) => {
     e.preventDefault();
     setSelected(t.id);
-    setMenu({
-      id: t.id,
-      x: Math.max(8, Math.min(e.clientX, window.innerWidth - MENU_W - 8)),
-      y: Math.max(8, Math.min(e.clientY, window.innerHeight - MENU_H - 8)),
-      view: "main",
-    });
+    setMenu({ id: t.id, ...place(e.clientX, e.clientY), view: "main", due: t.due });
   };
 
   /** Applies a change from the menu and closes it. */
@@ -146,6 +149,14 @@ export function Todos() {
     setMenu(null);
   };
   const go = (view: MenuView) => setMenu((m) => m && { ...m, view });
+  /** The date and time boxes each change one half of the due value. Both work from the
+   *  value kept in the menu, so a quick second change builds on the first. */
+  const setDue = (next: string | null) => {
+    if (!menu) return;
+    setMenu({ ...menu, due: next });
+    void ipc.updateTodo(menu.id, { due: next });
+  };
+  const menuDue = menu?.due;
 
   return (
     <div className="ht-panel">
@@ -335,15 +346,15 @@ export function Todos() {
                     className="field"
                     type="date"
                     aria-label="Due date"
-                    value={menuTodo.due ? due.datePart(menuTodo.due) : ""}
-                    onChange={(e) => void ipc.updateTodo(menuTodo.id, { due: due.withDate(e.target.value, menuTodo.due) })}
+                    value={menuDue ? due.datePart(menuDue) : ""}
+                    onChange={(e) => setDue(due.withDate(e.target.value, menuDue))}
                   />
                   <input
                     className="field"
                     type="time"
                     aria-label="Due time"
-                    value={menuTodo.due ? due.timePart(menuTodo.due) : ""}
-                    onChange={(e) => void ipc.updateTodo(menuTodo.id, { due: due.withTime(e.target.value, menuTodo.due) })}
+                    value={menuDue ? due.timePart(menuDue) : ""}
+                    onChange={(e) => setDue(due.withTime(e.target.value, menuDue))}
                   />
                 </div>
                 <hr />
@@ -375,9 +386,9 @@ export function Todos() {
             {menu.view === "snooze" && (
               <>
                 <p>Remind me</p>
-                <button role="menuitem" onClick={() => set({ due: due.laterToday() })}>
+                <button role="menuitem" onClick={() => set({ due: due.laterToday(now) })}>
                   Later today
-                  <small>{due.dueLabel(due.laterToday(), now).replace("Today ", "").replace("Tomorrow ", "")}</small>
+                  <small>{due.dueLabel(due.laterToday(now), now).replace("Today ", "")}</small>
                 </button>
                 <button role="menuitem" onClick={() => set({ due: due.dayFromNow(1, menuTodo.due) })}>
                   Tomorrow

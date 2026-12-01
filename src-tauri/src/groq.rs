@@ -103,15 +103,27 @@ async fn chat_json(
 #[derive(Debug, Deserialize, PartialEq)]
 pub struct FoundTodo {
     pub text: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub urgent: Option<bool>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub important: Option<bool>,
     /// Checked by `schedule::normalise` before use: the model can get these wrong.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub due: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub repeat: Option<String>,
+}
+
+/// Reads an optional value, turning anything of the wrong type into None. The model is
+/// asked for JSON but nothing enforces the type of each field, and one odd field should
+/// not cost the whole reply.
+fn lenient<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    let value = Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).ok())
 }
 
 impl FoundTodo {
@@ -264,6 +276,19 @@ mod tests {
         .unwrap();
         assert_eq!(c.todos[0].due.as_deref(), Some("2026-12-07T09:00"));
         assert_eq!(c.todos[0].repeat.as_deref(), Some("weekly:mon"));
+    }
+
+    #[test]
+    fn a_field_of_the_wrong_type_is_dropped_and_the_rest_kept() {
+        let c: Cleaned = serde_json::from_str(
+            r#"{"text":"Hi.","todos":[{"text":"Call the bank","urgent":"yes","important":true,"due":20261204,"repeat":{"every":"week"}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(c.todos[0].text, "Call the bank");
+        assert_eq!(c.todos[0].urgent, None);
+        assert_eq!(c.todos[0].important, Some(true));
+        assert_eq!(c.todos[0].due, None);
+        assert_eq!(c.todos[0].repeat, None);
     }
 
     #[test]

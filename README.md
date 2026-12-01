@@ -113,12 +113,12 @@ Your settings, todos, learnings and history stay on your computer, in the app's 
 
 Say "remind me to call the bank tomorrow at four" or "every Monday, send the weekly report" with the todo shortcut, or right-click a todo to set its date, repeat or snooze.
 
-- A todo with a time sends a notification then. A todo with only a date is counted in the morning summary, or gets its own notification at the time set in Settings when the summary is off.
+- A todo with a time sends a notification then. A todo with only a date is counted in the morning summary, or gets its own notification at the time set in Settings when the summary is off. Todos with a time are counted in the summary too.
 - Ticking a repeating todo opens its next round. Daily, weekdays, weekly, monthly and every N days are understood.
 - A todo past its date shows an orange Overdue tag and stays where it is.
 - A reminder missed while the computer was off still arrives later the same day.
 
-The first reminder makes your system ask whether Hashtype may send notifications.
+A reminder has Done, Later today and Tomorrow buttons (on macOS they sit under the notification's Options button), and clicking it opens the todo panel. Whether notifications show at all is controlled by your system's notification settings.
 
 ## Sounds
 

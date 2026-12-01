@@ -29,7 +29,8 @@ export interface Todo {
   done: boolean;
   /** Local "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM". */
   due?: string | null;
-  /** "daily", "weekdays", "weekly:mon", "monthly:15" or "every:3". */
+  /** As stored: "daily", "weekdays", "weekly:mon", "monthly:15" or "every:3". When setting it, a bare
+   *  "weekly" or "monthly" is also accepted; the core fills in the day from the due date. */
   repeat?: string | null;
   createdAt: number;
   doneAt?: number | null;
