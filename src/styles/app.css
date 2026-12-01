@@ -110,3 +110,5 @@ body.ht-pillwin{background:transparent}
 .ht-menu.ht-export{right:16px;bottom:48px;width:236px}
 .ht-pf>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ht-pf>span:last-child{flex:none}
+.ht-warn .mono{font:500 12px/1 var(--fm)}
+.ht-acts input.field.mono.wide{width:250px}

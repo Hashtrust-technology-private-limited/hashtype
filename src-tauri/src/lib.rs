@@ -1,8 +1,8 @@
 //! Hashtype core. The web UI in `src/` talks to this through the commands in `commands.rs`.
 //!
-//! Hold a shortcut to record; on release the audio goes to Groq for speech-to-text and
-//! cleanup, and the result is typed at the cursor or saved as a todo or learning.
-//! Local (offline) mode is a later milestone.
+//! Hold a shortcut to record; on release the audio is turned into text and cleaned up,
+//! and the result is typed at the cursor or saved as a todo or learning. In cloud mode
+//! that is Groq; in local mode it all happens on this computer (see `local.rs`).
 
 mod audio;
 mod commands;
@@ -11,6 +11,7 @@ mod groq;
 mod hotkey;
 #[cfg(target_os = "macos")]
 mod hotkey_mac;
+mod local;
 mod paste;
 mod pipeline;
 mod reminders;
@@ -38,6 +39,7 @@ pub fn run() {
             app.manage(state);
             app.manage(shortcuts::Registered::default());
             app.manage(pipeline::Pipeline::new());
+            app.manage(local::Local::default());
             tray::build(handle)?;
             shortcuts::register_all(handle);
             #[cfg(target_os = "macos")]
@@ -46,6 +48,9 @@ pub fn run() {
                 handle.state::<shortcuts::Registered>().single_key.clone(),
             );
             reminders::start(handle.clone());
+            if handle.state::<store::AppState>().data.lock().unwrap().settings.mode == "local" {
+                local::warm(handle);
+            }
             // Show a window on launch so it is clear the app has started. It carries on
             // in the menu bar or tray after the window is closed.
             windows::show_settings(handle);
@@ -76,6 +81,11 @@ pub fn run() {
             commands::has_api_key,
             commands::set_api_key,
             commands::delete_api_key,
+            commands::local_model_status,
+            commands::download_local_model,
+            commands::cancel_local_model_download,
+            commands::delete_local_model,
+            commands::local_cleanup_models,
             commands::take_notice,
             commands::play_sound,
             commands::accessibility_allowed,

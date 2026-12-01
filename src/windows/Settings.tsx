@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as ipc from "../lib/ipc";
 import { Mark } from "../lib/Mark";
-import type { HistoryItem, Learning, Settings as SettingsData, Shortcuts } from "../lib/types";
+import type { HistoryItem, Learning, ModelStatus, Settings as SettingsData, Shortcuts } from "../lib/types";
 
 type Page = "General" | "AI models" | "Learnings" | "History";
 const PAGES: Page[] = ["General", "AI models", "Learnings", "History"];
@@ -41,6 +41,13 @@ export function Settings() {
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   // True when a shortcut opened this window because the key is missing.
   const [askedForKey, setAskedForKey] = useState(false);
+  // The local speech model, which local mode cannot work without.
+  const [model, setModel] = useState<ModelStatus | null>(null);
+  const [askedForModel, setAskedForModel] = useState(false);
+  useEffect(() => {
+    void ipc.localModelStatus().then(setModel);
+    return ipc.on<ModelStatus>("model-status", setModel);
+  }, []);
   const refreshKey = useCallback(() => void ipc.hasApiKey().then(setHasKey), []);
   // macOS only: whether Hashtype may watch for the talk key and paste. True elsewhere.
   const [mayType, setMayType] = useState(true);
@@ -53,6 +60,9 @@ export function Settings() {
         if (notice === "missing-key") {
           setPage("AI models");
           setAskedForKey(true);
+        } else if (notice === "missing-model") {
+          setPage("AI models");
+          setAskedForModel(true);
         }
       });
     };
@@ -67,6 +77,7 @@ export function Settings() {
 
   if (!settings) return null;
   const needsKey = settings.mode === "cloud" && hasKey === false;
+  const needsModel = settings.mode === "local" && model !== null && model.state !== "ready";
 
   return (
     <div className="ht-body">
@@ -106,6 +117,17 @@ export function Settings() {
             </button>
           </div>
         )}
+        {needsModel && page !== "AI models" && (
+          <div className="ht-banner" role="status">
+            <div>
+              <b>One step left: download the local speech model.</b>
+              <span>Local dictation will not work until it is on this computer.</span>
+            </div>
+            <button className="btn dk compact" onClick={() => setPage("AI models")}>
+              Download
+            </button>
+          </div>
+        )}
         {page === "General" && <General settings={settings} save={save} />}
         {page === "AI models" && (
           <Models
@@ -113,6 +135,8 @@ export function Settings() {
             save={save}
             hasKey={hasKey}
             askedForKey={askedForKey && needsKey}
+            model={model}
+            askedForModel={askedForModel && needsModel}
             onKeyChange={(saved) => {
               setHasKey(saved);
               if (saved) setAskedForKey(false);
@@ -261,10 +285,12 @@ function General({ settings, save }: PageProps) {
 type ModelsProps = PageProps & {
   hasKey: boolean | null;
   askedForKey: boolean;
+  model: ModelStatus | null;
+  askedForModel: boolean;
   onKeyChange: (saved: boolean) => void;
 };
 
-function Models({ settings, save, hasKey, askedForKey, onKeyChange }: ModelsProps) {
+function Models({ settings, save, hasKey, askedForKey, model, askedForModel, onKeyChange }: ModelsProps) {
   const choice = (mode: SettingsData["mode"], title: string, text: string) => (
     <button
       className={settings.mode === mode ? "is-on" : ""}
@@ -276,6 +302,25 @@ function Models({ settings, save, hasKey, askedForKey, onKeyChange }: ModelsProp
       </b>
       <p>{text}</p>
     </button>
+  );
+  const cloud = (
+    <>
+      <p className="ht-group">Cloud</p>
+      <ApiKey saved={hasKey} onChange={onKeyChange} focus={askedForKey} />
+      <Row title="Speech model">
+        <span className="field mono">{settings.speechModel}</span>
+      </Row>
+      <Row title="Cleanup model">
+        <span className="field mono">{settings.cleanupModel}</span>
+      </Row>
+    </>
+  );
+  const local = (
+    <>
+      <p className="ht-group">Local</p>
+      <SpeechModel status={model} />
+      <LocalCleanup settings={settings} save={save} />
+    </>
   );
   return (
     <>
@@ -300,22 +345,171 @@ function Models({ settings, save, hasKey, askedForKey, onKeyChange }: ModelsProp
         {choice("local", "Local", "Private. Everything stays on this computer.")}
       </div>
 
-      <p className="ht-group">Cloud</p>
-      <ApiKey saved={hasKey} onChange={onKeyChange} focus={askedForKey} />
-      <Row title="Speech model">
-        <span className="field mono">{settings.speechModel}</span>
-      </Row>
-      <Row title="Cleanup model">
-        <span className="field mono">{settings.cleanupModel}</span>
-      </Row>
+      {settings.mode === "local" && model && model.state !== "ready" && (
+        <div className="ht-banner" role="alert">
+          <div>
+            <b>{askedForModel ? "Local dictation needs the speech model first." : "One step left: download the speech model."}</b>
+            <span>
+              {askedForModel ? "That is why this window opened instead of listening. " : ""}
+              It is {mb(model.total)} and downloads once. After that, speech never leaves this computer.
+            </span>
+          </div>
+        </div>
+      )}
 
-      <p className="ht-group">Local</p>
-      <Row title="Speech model" hint="Parakeet v3, downloaded once">
-        <span className="tag s">Later build step</span>
-      </Row>
+      {/* The section for the chosen mode comes first. */}
+      {settings.mode === "local" ? (
+        <>
+          {local}
+          {cloud}
+        </>
+      ) : (
+        <>
+          {cloud}
+          {local}
+        </>
+      )}
     </>
   );
 }
+
+const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
+
+function SpeechModel({ status }: { status: ModelStatus | null }) {
+  const [error, setError] = useState("");
+  useEffect(() => setError(status?.error ?? ""), [status?.error]);
+  if (!status) return null;
+  const run = (p: Promise<void>) => {
+    setError("");
+    p.catch((e) => setError(String(e)));
+  };
+  const part = status.state === "missing" && status.done > 0;
+  const hint =
+    status.state === "ready"
+      ? `Parakeet v3, on this computer (${mb(status.total)})`
+      : status.state === "downloading"
+        ? `Downloading ${mb(status.done)} of ${mb(status.total)}`
+        : part
+          ? `Parakeet v3, ${mb(status.done)} of ${mb(status.total)} downloaded`
+          : `Parakeet v3, ${mb(status.total)}, downloaded once`;
+  return (
+    <>
+      <Row title="Speech model" hint={hint}>
+        {status.state === "ready" ? (
+          <span className="ht-acts">
+            <span className="tag">Ready</span>
+            <button className="ht-link" onClick={() => run(ipc.deleteLocalModel())}>
+              Delete
+            </button>
+          </span>
+        ) : status.state === "downloading" ? (
+          <span className="ht-acts">
+            <span className="field mono" aria-live="polite">
+              {Math.floor((status.done / status.total) * 100)}%
+            </span>
+            <button className="ht-link" onClick={() => run(ipc.cancelLocalModelDownload())}>
+              Stop
+            </button>
+          </span>
+        ) : (
+          <span className="ht-acts">
+            {part && (
+              <button className="ht-link" onClick={() => run(ipc.deleteLocalModel())}>
+                Discard
+              </button>
+            )}
+            <button className="btn dk compact" onClick={() => run(ipc.downloadLocalModel())}>
+              {part ? "Resume" : "Download"}
+            </button>
+          </span>
+        )}
+      </Row>
+      {error && <p className="ht-warn">{error}</p>}
+    </>
+  );
+}
+
+function LocalCleanup({ settings, save }: PageProps) {
+  const [address, setAddress] = useState(settings.localCleanupUrl);
+  // null while checking; the list once the server answered; empty with an error when it did not.
+  const [models, setModels] = useState<string[] | null>(null);
+  const [error, setError] = useState("");
+
+  const check = useCallback((url: string) => {
+    setModels(null);
+    setError("");
+    ipc
+      .localCleanupModels(url)
+      .then(setModels)
+      .catch((e) => {
+        setModels([]);
+        setError(String(e));
+      });
+  }, []);
+  useEffect(() => check(settings.localCleanupUrl), [check, settings.localCleanupUrl]);
+
+  const saveAddress = () => {
+    const url = address.trim();
+    if (url && url !== settings.localCleanupUrl) void save({ ...settings, localCleanupUrl: url });
+    else check(settings.localCleanupUrl);
+  };
+  const chosen = settings.localCleanupModel;
+  // Keep the saved choice in the list even when the server is not running right now.
+  const options = models && chosen && !models.includes(chosen) ? [chosen, ...models] : (models ?? []);
+
+  return (
+    <>
+      <Row title="Cleanup address" hint="Ollama, or any OpenAI-compatible server on this computer">
+        <span className="ht-acts">
+          <input
+            className="field mono wide"
+            value={address}
+            spellCheck={false}
+            aria-label="Cleanup address"
+            onChange={(e) => setAddress(e.target.value)}
+            onBlur={saveAddress}
+            onKeyDown={(e) => e.key === "Enter" && saveAddress()}
+          />
+          <button className="ht-link" onClick={saveAddress}>
+            Check
+          </button>
+        </span>
+      </Row>
+      <Row
+        title="Cleanup model"
+        hint={chosen ? "Removes filler words and finds todos, like in cloud" : "Without one, your words are typed exactly as heard"}
+      >
+        <select
+          className="field"
+          value={chosen}
+          aria-label="Cleanup model"
+          disabled={models === null}
+          onChange={(e) => save({ ...settings, localCleanupModel: e.target.value })}
+        >
+          <option value="">{models === null ? "Checking…" : "None"}</option>
+          {options.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+      </Row>
+      {error && (
+        <p className="ht-warn">
+          {error} To clean up text locally, install Ollama from ollama.com, then run{" "}
+          <span className="mono">ollama pull gemma3:4b</span> and press Check.
+        </p>
+      )}
+      {!error && models !== null && models.length === 0 && (
+        <p className="ht-warn">
+          The server is running but has no models. Run <span className="mono">ollama pull gemma3:4b</span> and press
+          Check.
+        </p>
+      )}
+    </>
+  );
+}
+
 
 function Learnings() {
   const [items, setItems] = useState<Learning[]>([]);
