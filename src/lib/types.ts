@@ -14,7 +14,8 @@ export interface Settings {
   soundVolume: number;
   mode: "cloud" | "local";
   speechModel: string;
-  cleanupModel: string;
+  /** Cloud cleanup: the larger model, or the smaller and quicker one. */
+  cleanup: "accurate" | "fast";
   /** Local mode: an OpenAI-compatible address, Ollama's by default. */
   localCleanupUrl: string;
   /** Local mode: the cleanup model there. Empty means type the words as said. */
