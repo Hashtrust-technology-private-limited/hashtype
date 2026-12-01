@@ -77,8 +77,8 @@ pub fn register_all(app: &AppHandle) {
     let _ = gs.unregister_all();
 
     let mut by_id = HashMap::new();
-    // Single-key shortcuts need the keyboard watcher, which only macOS has so far.
-    let (single_key, mut problems) = if cfg!(target_os = "macos") {
+    // Single-key shortcuts need the keyboard watcher, which Linux does not have yet.
+    let (single_key, mut problems) = if hotkey::SUPPORTED {
         single_key_config(&keys)
     } else {
         (None, Vec::new())
@@ -91,8 +91,8 @@ pub fn register_all(app: &AppHandle) {
         (Action::OpenTodos, &keys.open_todos),
     ] {
         if hotkey::parse(combo).is_some() {
-            if !cfg!(target_os = "macos") {
-                problems.push(format!("{combo}: single-key shortcuts work on macOS only for now"));
+            if !hotkey::SUPPORTED {
+                problems.push(format!("{combo}: single-key shortcuts do not work on Linux yet"));
             } else if single_key.is_none() && !problems.iter().any(|p| p.starts_with(combo.as_str())) {
                 // For example dictate was changed to a combination, which leaves
                 // "RightOption+T" with no talk key to hang off.

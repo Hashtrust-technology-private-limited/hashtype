@@ -3,13 +3,64 @@
 //! listening hands-free, Esc to cancel.
 //!
 //! This file is the decision logic only, so it can be tested on any system. The part
-//! that actually watches the keyboard is per system (`hotkey_mac.rs` so far).
+//! that actually watches the keyboard is per system (`hotkey_mac.rs`, `hotkey_win.rs`).
 
-// Only the macOS watcher uses the decision logic so far.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+// Linux has no watcher yet, so nothing there uses the decision logic.
+#![cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 
-use crate::shortcuts::Action;
-use std::time::{Duration, Instant};
+use crate::{pipeline, shortcuts::Action, windows};
+use std::{
+    sync::{
+        mpsc::{channel, Sender},
+        Arc, Mutex,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+use tauri::AppHandle;
+
+/// The shortcuts the watcher should react to. `None` switches it off.
+pub type SharedConfig = Arc<Mutex<Option<Config>>>;
+
+/// Whether this system has a keyboard watcher for single-key shortcuts.
+pub const SUPPORTED: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+
+/// Starts the thread that carries out what the watcher decides, and returns the way to
+/// send it commands. They run on their own thread so the watcher's callback returns at
+/// once: both macOS and Windows drop a keyboard watcher whose callback is slow.
+pub fn spawn_commands(app: AppHandle) -> Sender<Command> {
+    let (tx, rx) = channel::<Command>();
+    thread::spawn(move || {
+        let run = |command: Command| match command {
+            Command::Start => pipeline::press(&app, Action::Dictate),
+            Command::Switch(mode) => pipeline::switch_mode(&app, mode),
+            Command::Finish => pipeline::finish(&app),
+            Command::Cancel => pipeline::cancel(&app),
+            Command::OpenTodos => windows::toggle_todos(&app),
+        };
+        while let Ok(command) = rx.recv() {
+            if command != Command::Start {
+                run(command);
+                continue;
+            }
+            // Wait a moment to see whether this press is Q for the todo panel, T or L,
+            // or just a tap, before opening the microphone.
+            let next = rx.recv_timeout(START_GRACE).ok();
+            match decide_start(next) {
+                StartDecision::Skip => {}
+                StartDecision::Listen(mode) => {
+                    pipeline::press(&app, mode);
+                    if let Some(next) = next {
+                        if !matches!(next, Command::Switch(_)) {
+                            run(next);
+                        }
+                    }
+                }
+            }
+        }
+    });
+    tx
+}
 
 /// A press shorter than this is a tap, not a hold.
 const TAP: Duration = Duration::from_millis(300);

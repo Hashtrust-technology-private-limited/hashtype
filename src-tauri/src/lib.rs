@@ -15,6 +15,8 @@ mod groq;
 mod hotkey;
 #[cfg(target_os = "macos")]
 mod hotkey_mac;
+#[cfg(target_os = "windows")]
+mod hotkey_win;
 mod local;
 mod paste;
 mod pipeline;
@@ -30,7 +32,15 @@ mod windows;
 use tauri::Manager;
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Opening Hashtype while it is running brings its settings forward instead of
+    // starting a second copy that would also listen for the talk key. This plugin has
+    // to be the first one registered.
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _dir| {
+        windows::show_settings(app);
+    }));
+    builder
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(shortcuts::handle)
@@ -48,6 +58,11 @@ pub fn run() {
             shortcuts::register_all(handle);
             #[cfg(target_os = "macos")]
             hotkey_mac::start(
+                handle.clone(),
+                handle.state::<shortcuts::Registered>().single_key.clone(),
+            );
+            #[cfg(target_os = "windows")]
+            hotkey_win::start(
                 handle.clone(),
                 handle.state::<shortcuts::Registered>().single_key.clone(),
             );

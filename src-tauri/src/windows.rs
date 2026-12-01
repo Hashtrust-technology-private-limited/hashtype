@@ -3,6 +3,8 @@
 use tauri::{AppHandle, Manager, PhysicalPosition, WebviewWindow};
 
 const MARGIN: f64 = 12.0;
+/// The height of the Windows taskbar at its usual size.
+const TASKBAR: f64 = 48.0;
 
 fn place(window: &WebviewWindow, pos: impl Fn(f64, f64, f64, f64) -> (f64, f64)) {
     let Ok(Some(monitor)) = window.primary_monitor() else {
@@ -33,7 +35,8 @@ pub fn show_settings(app: &AppHandle) {
     }
 }
 
-/// The todo panel sits at the top right of the screen, under the menu bar or tray.
+/// The todo panel sits next to the menu bar or tray icon it opens from: top right, or
+/// bottom right on Windows, where the tray is in the taskbar.
 pub fn toggle_todos(app: &AppHandle) {
     let Some(w) = app.get_webview_window("todos") else {
         return;
@@ -51,7 +54,14 @@ pub fn show_todos(app: &AppHandle) {
         return;
     };
     let scale = w.scale_factor().unwrap_or(1.0);
-    place(&w, |sw, _sh, ww, _wh| (sw - ww - MARGIN * scale, (MARGIN + 28.0) * scale));
+    place(&w, |sw, sh, ww, wh| {
+        let x = sw - ww - MARGIN * scale;
+        if cfg!(target_os = "windows") {
+            (x, sh - wh - (MARGIN + TASKBAR) * scale)
+        } else {
+            (x, (MARGIN + 28.0) * scale)
+        }
+    });
     let _ = w.show();
     let _ = w.set_focus();
 }
