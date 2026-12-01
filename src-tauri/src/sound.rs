@@ -156,15 +156,6 @@ fn sound_settings(app: &AppHandle) -> (bool, String, f32) {
     )
 }
 
-/// Plays the start sound and returns only when it has finished, so the microphone can
-/// open afterwards and not record it. Does nothing when sounds are off.
-pub fn play_start_and_wait(app: &AppHandle) {
-    let (on, set, volume) = sound_settings(app);
-    if on {
-        play_and_wait(&set, Sound::Start, volume, Duration::from_millis(30));
-    }
-}
-
 /// The reminder chime has its own switch as well as the main one.
 pub fn play_reminder(app: &AppHandle) {
     let chime = app.state::<AppState>().data.lock().unwrap().settings.reminder_sound;

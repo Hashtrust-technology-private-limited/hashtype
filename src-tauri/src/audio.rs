@@ -29,10 +29,20 @@ impl Recording {
         self.samples.len() as f32 / TARGET_RATE as f32
     }
 
-    /// True when the loudest moment is still very quiet, which means nothing was said
-    /// or the microphone is muted.
+    /// True when almost none of the recording rises above very quiet, which means
+    /// nothing was said or the microphone is muted. A short burst does not count as
+    /// speech: the start sound and the click of the key are picked up by the microphone
+    /// too, and the shortest word is longer than they are.
     pub fn is_silent(&self) -> bool {
-        self.samples.iter().fold(0.0f32, |m, s| m.max(s.abs())) < 0.01
+        const FRAME: usize = TARGET_RATE as usize / 50; // 20 ms
+        const SHORTEST_SPEECH: usize = 8; // frames, 160 ms
+        // A frame is loud when a tenth of it is, so a lone spike does not make one.
+        let loud = self
+            .samples
+            .chunks(FRAME)
+            .filter(|frame| frame.iter().filter(|s| s.abs() >= 0.01).count() >= FRAME / 10)
+            .count();
+        loud < SHORTEST_SPEECH
     }
 
     /// 16-bit mono WAV, ready to upload.
@@ -228,5 +238,23 @@ mod tests {
         assert_eq!(r.to_wav().unwrap().len(), 44 + 3200);
         assert!(r.is_silent());
         assert!((r.seconds() - 0.1).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_tick_is_not_speech_but_a_short_word_is() {
+        let second = TARGET_RATE as usize;
+        let with_burst = |loud: usize| {
+            let mut samples = vec![0.0f32; second];
+            samples[2000..2000 + loud].fill(0.3);
+            Recording { samples }
+        };
+        // The 70 ms start sound, or the click of the key.
+        assert!(with_burst(second * 70 / 1000).is_silent());
+        // "OK" takes about a quarter of a second.
+        assert!(!with_burst(second / 4).is_silent());
+        // Spikes of a single sample, however many frames they land in, are not speech.
+        let mut samples = vec![0.0f32; second];
+        samples.iter_mut().step_by(second / 50).for_each(|s| *s = 0.5);
+        assert!(Recording { samples }.is_silent());
     }
 }
