@@ -31,7 +31,19 @@ mod windows;
 
 use tauri::Manager;
 
+/// Where the reason for a crash is written. A release build has no terminal to print to,
+/// on Windows least of all, so without this a crash leaves nothing to go on.
+pub fn crash_log() -> std::path::PathBuf {
+    std::env::temp_dir().join("hashtype-crash.log")
+}
+
 pub fn run() {
+    let earlier = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let trace = std::backtrace::Backtrace::force_capture();
+        let _ = std::fs::write(crash_log(), format!("{info}\n\n{trace}\n"));
+        earlier(info);
+    }));
     let builder = tauri::Builder::default();
     // Opening Hashtype while it is running brings its settings forward instead of
     // starting a second copy that would also listen for the talk key. This plugin has

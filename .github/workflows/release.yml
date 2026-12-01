@@ -156,11 +156,11 @@ jobs:
           Start-Process $installer.FullName -ArgumentList '/S' -Wait
           $app = Get-ChildItem "$env:LOCALAPPDATA/Hashtype", "$env:ProgramFiles/Hashtype" -Filter hashtype.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $app) { throw "The installer did not put hashtype.exe in place." }
-          $env:RUST_BACKTRACE = "1"
-          $running = Start-Process $app.FullName -PassThru -RedirectStandardError err.txt -RedirectStandardOutput out.txt
+          # Started with no terminal attached, the way a double-click starts it.
+          $running = Start-Process $app.FullName -PassThru
           Start-Sleep -Seconds 15
           if ($running.HasExited) {
-            Get-Content err.txt, out.txt -ErrorAction SilentlyContinue | Write-Host
+            Get-Content "$env:TEMP/hashtype-crash.log" -ErrorAction SilentlyContinue | Write-Host
             throw "Hashtype closed by itself with code $($running.ExitCode)."
           }
           Write-Host "Hashtype is running."
