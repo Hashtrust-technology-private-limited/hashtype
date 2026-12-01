@@ -230,13 +230,16 @@ pub struct Cleaned {
     pub todos: Vec<FoundTodo>,
 }
 
+/// The speaker's style rules as one more item in the list of changes cleanup makes.
+/// They sit in that list, not after it, because a small model otherwise lets "keep the
+/// speaker's words" win over them.
 fn rules_block(learnings: &[String]) -> String {
     if learnings.is_empty() {
         return String::new();
     }
-    let list: Vec<String> = learnings.iter().map(|l| format!("- {l}")).collect();
+    let list: Vec<String> = learnings.iter().map(|l| format!("  * {l}")).collect();
     format!(
-        "\n\nThe speaker's own style rules. They come before the rule about keeping the speaker's words. Apply each rule to every word and number it covers, not only the first, and check the finished text against each rule before you reply:\n{}",
+        "\n- Apply the speaker's own style rules, below, to the whole text. A rule changes every word, number and mark it covers, the speaker's own spelling and wording included, and has no exceptions it does not state:\n{}",
         list.join("\n")
     )
 }
@@ -251,7 +254,7 @@ pub fn today_line(now: chrono::NaiveDateTime) -> String {
         .map(|n| (now.date() + chrono::Duration::days(n)).format("%A %Y-%m-%d").to_string())
         .collect();
     format!(
-        "{} The days after today are: {}. Read dates off this list instead of calculating them.",
+        "{} The days after today are: {}. Read a date off this list when it is on it, and work out later dates from today's date.",
         now.format("Today is %A %Y-%m-%d and the time is %H:%M."),
         days.join(", ")
     )
@@ -270,7 +273,7 @@ pub async fn clean(
 ) -> Result<Cleaned, String> {
     let todos = if find_todos {
         format!(
-            r#"Also list in "todos" any task the speaker themselves commits to doing later, said in the first person (for example "I will send the proposal by tomorrow" or "I need to call the bank"). A sentence that tells or asks someone else to do something ("send it to Rohit before lunch", "write a poem") is not a todo, and neither is a plan for a meeting ("let's meet at six"), a question, or something already done. Most transcripts have none; then use an empty list. {TODO_SHAPE} {today}"#
+            r#"Also list in "todos" any task the speaker says they themselves will do later. The speaker must say it about themselves, with words like "I will", "I'll", "I need to", "I have to" or "remind me to" (for example "I will send the proposal by tomorrow"). A sentence with no "I" or "me" in it that tells or asks someone to do something ("send it to Rohit before lunch", "write a poem about the sea") is an instruction to somebody else, never a todo. A plan for a meeting ("let's meet at six"), a question and something already done are not todos either. Most transcripts have none; then use an empty list. {TODO_SHAPE} {today}"#
         )
     } else {
         r#"Set "todos" to an empty list."#.to_string()
@@ -282,11 +285,11 @@ Make these changes only:
 - Remove filler words (um, uh, like, you know) and false starts.
 - When the speaker corrects themselves ("at five, no, six" or "to Rahul, sorry, I mean Rohit"), keep only the correction and drop the words that announced it.
 - Fix punctuation, capitalisation and obvious speech-recognition errors. Start sentences with a capital letter and end a question with a question mark.
-- Split into paragraphs or a list only when the speaker clearly intends one.
+- Split into paragraphs or a list only when the speaker clearly intends one.{rules}
 Keep the speaker's words, meaning, tone and language otherwise.
 
 Reply with one JSON object: {{"text": string, "todos": array}}. "text" is the cleaned transcript.
-{todos}{rules}{terms}"#,
+{todos}{terms}"#,
         rules = rules_block(learnings)
     );
     let value = chat_json(client, llm, &system, raw).await?;
@@ -456,6 +459,6 @@ mod tests {
     #[test]
     fn rules_are_listed_for_the_model() {
         assert_eq!(rules_block(&[]), "");
-        assert!(rules_block(&["Use British spelling.".into()]).ends_with("- Use British spelling."));
+        assert!(rules_block(&["Use British spelling.".into()]).ends_with("  * Use British spelling."));
     }
 }
