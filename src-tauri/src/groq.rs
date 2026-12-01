@@ -235,16 +235,25 @@ fn rules_block(learnings: &[String]) -> String {
     }
     let list: Vec<String> = learnings.iter().map(|l| format!("- {l}")).collect();
     format!(
-        "\n\nThe speaker's own style rules. Follow every one:\n{}",
+        "\n\nThe speaker's own style rules. They come before the rule about keeping the speaker's words. Apply each rule to every word and number it covers, not only the first:\n{}",
         list.join("\n")
     )
 }
 
-const TODO_SHAPE: &str = r#"Each todo is {"text": string, "urgent": true|false|null, "important": true|false|null, "due": string|null, "repeat": string|null}. "text" is a short instruction starting with a verb, without the date, time or repeat words that go in the other fields. "urgent" is true when it is due today or tomorrow or the speaker says it is urgent. "important" is true when it matters to the speaker's work, clients, money, health or commitments to other people. Use null when you cannot tell. "due" is the date the speaker gave, worked out from today's date, as "YYYY-MM-DD", or "YYYY-MM-DDTHH:MM" in 24-hour time when they also gave a time; null when they gave none. "repeat" is null unless the speaker said the task repeats; then it is exactly one of "daily", "weekdays", "weekly:mon" (with mon, tue, wed, thu, fri, sat or sun), "monthly:15" (with the day of the month) or "every:3" (with the number of days)."#;
+const TODO_SHAPE: &str = r#"Each todo is {"text": string, "urgent": true|false|null, "important": true|false|null, "due": string|null, "repeat": string|null}. "text" is a short instruction starting with a verb, without the date, time or repeat words that go in the other fields. "urgent" is true when it is due today or tomorrow or the speaker says it is urgent. "important" is true when it matters to the speaker's work, clients, money, health or commitments to other people. Use null when you cannot tell. "due" is the date the speaker gave, worked out from today's date, as "YYYY-MM-DD", or "YYYY-MM-DDTHH:MM" in 24-hour time when they also gave a time; null when they gave none. For a task that repeats, "due" is the first date it falls on, with the time when they gave one ("every Monday at nine" on a Tuesday is next Monday at 09:00). "repeat" is null unless the speaker said the task repeats; then it is exactly one of "daily", "weekdays", "weekly:mon" (with mon, tue, wed, thu, fri, sat or sun), "monthly:15" (with the day of the month) or "every:3" (with the number of days)."#;
 
 /// What the model needs to turn "tomorrow" or "every Monday" into dates.
+/// The next two weeks are spelled out because a small model is unreliable at working
+/// out which date a weekday falls on.
 pub fn today_line(now: chrono::NaiveDateTime) -> String {
-    now.format("Today is %A %Y-%m-%d and the time is %H:%M.").to_string()
+    let days: Vec<String> = (1..=14)
+        .map(|n| (now.date() + chrono::Duration::days(n)).format("%A %Y-%m-%d").to_string())
+        .collect();
+    format!(
+        "{} The days after today are: {}. Read dates off this list instead of calculating them.",
+        now.format("Today is %A %Y-%m-%d and the time is %H:%M."),
+        days.join(", ")
+    )
 }
 
 /// Cleans a dictated transcript. With `find_todos`, also returns things the speaker
@@ -260,7 +269,7 @@ pub async fn clean(
 ) -> Result<Cleaned, String> {
     let todos = if find_todos {
         format!(
-            r#"Also list in "todos" any task the speaker themselves commits to doing later (for example "I will send the proposal by tomorrow"). Do not list requests to other people, questions, or things already done. Most transcripts have none; then use an empty list. {TODO_SHAPE} {today}"#
+            r#"Also list in "todos" any task the speaker themselves commits to doing later, said in the first person (for example "I will send the proposal by tomorrow" or "I need to call the bank"). A sentence that tells or asks someone else to do something ("send it to Rohit before lunch", "write a poem") is not a todo, and neither is a plan for a meeting ("let's meet at six"), a question, or something already done. Most transcripts have none; then use an empty list. {TODO_SHAPE} {today}"#
         )
     } else {
         r#"Set "todos" to an empty list."#.to_string()
@@ -271,7 +280,7 @@ pub async fn clean(
 Make these changes only:
 - Remove filler words (um, uh, like, you know) and false starts.
 - When the speaker corrects themselves ("at five, no, six"), keep only the correction.
-- Fix punctuation, capitalisation and obvious speech-recognition errors.
+- Fix punctuation, capitalisation and obvious speech-recognition errors. Start sentences with a capital letter and end a question with a question mark.
 - Split into paragraphs or a list only when the speaker clearly intends one.
 Keep the speaker's words, meaning, tone and language otherwise.
 
@@ -376,7 +385,11 @@ mod tests {
     #[test]
     fn the_model_is_told_the_date_and_weekday() {
         let now = chrono::NaiveDateTime::parse_from_str("2026-12-01T14:58", "%Y-%m-%dT%H:%M").unwrap();
-        assert_eq!(today_line(now), "Today is Tuesday 2026-12-01 and the time is 14:58.");
+        let line = today_line(now);
+        assert!(line.starts_with("Today is Tuesday 2026-12-01 and the time is 14:58. "), "{line}");
+        assert!(line.contains("are: Wednesday 2026-12-02, Thursday 2026-12-03,"), "{line}");
+        assert!(line.contains("Tuesday 2026-12-15."), "{line}");
+        assert!(!line.contains("2026-12-16"), "{line}");
     }
 
     #[test]

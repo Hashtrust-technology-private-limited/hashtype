@@ -25,8 +25,15 @@ use crate::store::Term;
 
 #[derive(Deserialize)]
 struct Suite {
-    today: String,
+    /// The moment the transcripts are treated as spoken at, so dates can be checked.
+    now: String,
     cases: Vec<Case>,
+}
+
+impl Suite {
+    fn now(&self) -> chrono::NaiveDateTime {
+        chrono::NaiveDateTime::parse_from_str(&self.now, "%Y-%m-%dT%H:%M").expect("\"now\" must look like 2026-12-01T14:58")
+    }
 }
 
 #[derive(Deserialize)]
@@ -72,13 +79,6 @@ fn yes() -> bool {
 
 fn suite() -> Suite {
     serde_json::from_str(include_str!("../eval/cases.json")).expect("eval/cases.json is not valid")
-}
-
-/// The date in a line made by `groq::today_line`.
-fn date_in(today: &str) -> Option<NaiveDate> {
-    today
-        .split_whitespace()
-        .find_map(|word| NaiveDate::parse_from_str(word, "%Y-%m-%d").ok())
 }
 
 fn terms_of(case: &Case) -> Vec<Term> {
@@ -234,10 +234,11 @@ fn check_todos(found: &[FoundTodo], case: &Case, terms: &[Term], today: NaiveDat
 }
 
 /// Runs one case. Returns what the model wrote and what is wrong with it.
-async fn run_case(client: &reqwest::Client, llm: &Backend, case: &Case, today: &str) -> Result<(String, Vec<String>), String> {
+async fn run_case(client: &reqwest::Client, llm: &Backend, case: &Case, now: chrono::NaiveDateTime) -> Result<(String, Vec<String>), String> {
     let terms = terms_of(case);
     let rules = dictionary::cleanup_block(&terms);
-    let date = date_in(today).ok_or("The test set has no date.")?;
+    let today = &groq::today_line(now);
+    let date = now.date();
     let raw = dictionary::apply(&case.raw, &terms);
     let mut problems = Vec::new();
     let shown = match case.kind.as_str() {
@@ -254,7 +255,11 @@ async fn run_case(client: &reqwest::Client, llm: &Backend, case: &Case, today: &
             check_todos(&found, case, &terms, date, &mut problems);
             found
                 .iter()
-                .map(|t| format!("{} (due {:?}, repeat {:?})", t.text, t.due, t.repeat))
+                .map(|t| {
+                    // As saved, which is what the checks look at.
+                    let (due, repeat) = schedule::normalise(t.due.as_deref(), t.repeat.as_deref(), date);
+                    format!("{} (due {due:?}, repeat {repeat:?})", t.text)
+                })
                 .collect::<Vec<_>>()
                 .join("; ")
         }
@@ -298,7 +303,7 @@ fn backend() -> Option<(Backend, Duration)> {
 #[test]
 fn cases_are_well_formed() {
     let suite = suite();
-    assert!(date_in(&suite.today).is_some(), "the test set needs a date");
+    suite.now();
     let mut names = std::collections::HashSet::new();
     for case in &suite.cases {
         assert!(names.insert(&case.name), "two cases are named \"{}\"", case.name);
@@ -410,7 +415,7 @@ fn cleanup_quality() {
             if attempt > 0 {
                 std::thread::sleep(Duration::from_secs(20));
             }
-            result = tauri::async_runtime::block_on(run_case(&client, &llm, case, &suite.today));
+            result = tauri::async_runtime::block_on(run_case(&client, &llm, case, suite.now()));
             if result.is_ok() {
                 break;
             }

@@ -1,5 +1,5 @@
 {
-  "today": "Today is Tuesday 2026-12-01 and the time is 14:58.",
+  "now": "2026-12-01T14:58",
   "cases": [
     {
       "name": "fillers",
@@ -526,7 +526,7 @@
     {
       "name": "todo next week",
       "kind": "todo",
-      "raw": "review the contract next Wednesday",
+      "raw": "review the contract on Wednesday next week",
       "todos": 1,
       "todo": {
         "has": [
@@ -567,6 +567,31 @@
         "1",
         "2"
       ]
+    },
+    {
+      "name": "todo this friday",
+      "kind": "todo",
+      "raw": "send the invoice this Friday",
+      "todos": 1,
+      "todo": {
+        "has": [
+          "invoice"
+        ],
+        "due": "2026-12-04",
+        "repeat": null
+      }
+    },
+    {
+      "name": "todo in ten days",
+      "kind": "todo",
+      "raw": "renew the domain in ten days",
+      "todos": 1,
+      "todo": {
+        "has": [
+          "domain"
+        ],
+        "due": "2026-12-11"
+      }
     }
   ]
 }
