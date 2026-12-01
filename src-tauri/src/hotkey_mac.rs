@@ -164,8 +164,9 @@ pub fn start(app: AppHandle, config: SharedConfig) {
         while !may_press_keys() {
             thread::sleep(Duration::from_secs(2));
         }
+        let seen = *config.lock().unwrap();
         let watcher = Mutex::new(Watcher {
-            seen: *config.lock().unwrap(),
+            seen,
             config,
             machine: Machine::new(),
             trigger_down: false,
