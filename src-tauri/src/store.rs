@@ -20,7 +20,7 @@ pub struct Shortcuts {
 
 impl Shortcuts {
     /// Ordinary key combinations, handled by the system's global shortcut service.
-    /// Used on Windows and Linux until they get a single-key watcher too.
+    /// Used on Linux until it gets a single-key watcher too.
     pub fn combos() -> Self {
         Self {
             dictate: "Alt+Shift+D".into(),
@@ -39,12 +39,25 @@ impl Shortcuts {
             open_todos: "RightOption+Q".into(),
         }
     }
+
+    /// The same on Windows with Right Ctrl. Right Alt is left alone there: on many
+    /// keyboard layouts it is AltGr, which people need for typing.
+    pub fn right_control() -> Self {
+        Self {
+            dictate: "RightControl".into(),
+            todo: "RightControl+T".into(),
+            learning: "RightControl+L".into(),
+            open_todos: "RightControl+Q".into(),
+        }
+    }
 }
 
 impl Default for Shortcuts {
     fn default() -> Self {
         if cfg!(target_os = "macos") {
             Self::right_option()
+        } else if cfg!(target_os = "windows") {
+            Self::right_control()
         } else {
             Self::combos()
         }
@@ -208,11 +221,12 @@ impl AppState {
         let _ = fs::create_dir_all(&dir);
         let first_run = !dir.join("settings.json").exists();
         let mut settings: Settings = read(&dir.join("settings.json"));
-        // Early macOS builds used key combinations as a stand-in. Move anyone still on
-        // those untouched defaults to the Right Option key.
-        let moved = cfg!(target_os = "macos") && settings.shortcuts == Shortcuts::combos();
+        // Builds from before a system had its single talk key used key combinations as
+        // a stand-in. Move anyone still on those untouched defaults to the talk key.
+        // Shortcuts the person changed are theirs and stay.
+        let moved = Shortcuts::default() != Shortcuts::combos() && settings.shortcuts == Shortcuts::combos();
         if moved {
-            settings.shortcuts = Shortcuts::right_option();
+            settings.shortcuts = Shortcuts::default();
         }
         let data = Data {
             settings,

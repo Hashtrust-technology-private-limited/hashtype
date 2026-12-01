@@ -11,17 +11,25 @@ fn place(window: &WebviewWindow, pos: impl Fn(f64, f64, f64, f64) -> (f64, f64))
     let Ok(size) = window.outer_size() else {
         return;
     };
-    let area = monitor.size();
-    let origin = monitor.position();
+    // On Windows, the part of the screen the taskbar leaves free, wherever the taskbar
+    // is and however tall. Elsewhere the whole screen, as the positions were tuned for.
+    let (origin, area) = if cfg!(target_os = "windows") {
+        let free = monitor.work_area();
+        (free.position, free.size)
+    } else {
+        (*monitor.position(), *monitor.size())
+    };
     let (x, y) = pos(
         area.width as f64,
         area.height as f64,
         size.width as f64,
         size.height as f64,
     );
+    // Never above or left of the screen, so a window taller than a small screen keeps
+    // its top, with the title and the first rows, in view.
     let _ = window.set_position(PhysicalPosition::new(
-        origin.x as f64 + x,
-        origin.y as f64 + y,
+        origin.x as f64 + x.max(0.0),
+        origin.y as f64 + y.max(0.0),
     ));
 }
 
@@ -33,7 +41,8 @@ pub fn show_settings(app: &AppHandle) {
     }
 }
 
-/// The todo panel sits at the top right of the screen, under the menu bar or tray.
+/// The todo panel sits next to the menu bar or tray icon it opens from: top right, or
+/// bottom right on Windows, where the tray is in the taskbar.
 pub fn toggle_todos(app: &AppHandle) {
     let Some(w) = app.get_webview_window("todos") else {
         return;
@@ -51,7 +60,14 @@ pub fn show_todos(app: &AppHandle) {
         return;
     };
     let scale = w.scale_factor().unwrap_or(1.0);
-    place(&w, |sw, _sh, ww, _wh| (sw - ww - MARGIN * scale, (MARGIN + 28.0) * scale));
+    place(&w, |sw, sh, ww, wh| {
+        let x = sw - ww - MARGIN * scale;
+        if cfg!(target_os = "windows") {
+            (x, sh - wh - MARGIN * scale)
+        } else {
+            (x, (MARGIN + 28.0) * scale)
+        }
+    });
     let _ = w.show();
     let _ = w.set_focus();
 }

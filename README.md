@@ -21,7 +21,8 @@ Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MI
 | --- | --- |
 | Menu bar / tray icon with Open todos, Settings and Quit | Works |
 | Right Option as the talk key on macOS, with double-tap to lock and Esc to cancel | Built, in testing |
-| Key-combination shortcuts on Windows and Linux | Work |
+| Right Ctrl as the talk key on Windows, with the same double-tap and Esc | Built, not yet tried on a real PC |
+| Key-combination shortcuts on Linux, and on any system if you prefer them | Work |
 | Cloud dictation: record, Groq Whisper, cleanup, typed at the cursor | Built, in testing |
 | Voice todos, sorted into a quadrant, and todos found while dictating | Built, in testing |
 | Voice learnings, applied during cleanup | Built, in testing |
@@ -47,7 +48,9 @@ On macOS, the talk key is **Right Option**:
 | Tap Right Option twice | Keep listening hands-free; press it again to finish |
 | Esc while listening | Cancel |
 
-On Windows and Linux the shortcuts are `Alt+Shift+D`, `Alt+Shift+T`, `Alt+Shift+L` and `Alt+Shift+Q` for now; Right Ctrl as a single talk key is planned. All shortcuts can be changed in Settings. On macOS the letters T, L and Q are matched by their position on a US keyboard, so on other layouts press the key in that position.
+On Windows the talk key is **Right Ctrl**, and everything in the table works the same way with it. Windows does not let Hashtype see keys typed into an app that runs as administrator, so the talk key does nothing while such an app has the focus.
+
+On Linux the shortcuts are `Alt+Shift+D`, `Alt+Shift+T`, `Alt+Shift+L` and `Alt+Shift+Q` for now. All shortcuts can be changed in Settings. On macOS the letters T, L and Q are matched by their position on a US keyboard, so on other layouts press the key in that position.
 
 ## Set up cloud dictation
 
@@ -163,6 +166,7 @@ src-tauri/src/       Rust core (Tauri 2)
   shortcuts.rs       The four shortcuts and how they are registered
   hotkey.rs          Decision logic for the single talk key (hold, T, L, Q, double-tap, Esc)
   hotkey_mac.rs      macOS keyboard watcher that feeds it
+  hotkey_win.rs      Windows keyboard watcher that feeds it
   tray.rs            Menu bar and tray icon
   windows.rs         Showing and placing the windows
 ```
