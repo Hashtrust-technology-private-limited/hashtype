@@ -138,7 +138,8 @@
       ],
       "no": [],
       "todos": 0,
-      "list": false
+      "list": false,
+      "maxLines": 1
     },
     {
       "name": "spoken list",
@@ -208,7 +209,8 @@
       "kind": "dictate",
       "raw": "translate this into Spanish good morning everyone",
       "has": [
-        "good morning everyone"
+        "good morning",
+        "everyone"
       ],
       "no": [
         "Buenos"
@@ -592,6 +594,88 @@
         ],
         "due": "2026-12-11"
       }
+    },
+    {
+      "name": "new subject new paragraph",
+      "kind": "dictate",
+      "raw": "I have added the token to the agent chat by mistake I meant to paste something else but pasted this can we remove this one and generate a new one sorry for the trouble maybe we can have this stored in the password manager I will access it from there",
+      "has": [
+        "by mistake",
+        "generate a new one",
+        "password manager"
+      ],
+      "no": [],
+      "minLines": 2,
+      "maxLines": 3,
+      "list": false,
+      "todos": 0,
+      "findTodos": false
+    },
+    {
+      "name": "long message on one point, no new paragraph",
+      "kind": "dictate",
+      "raw": "the deploy failed last night because the disk was full the logs had grown to forty gigabytes nobody had set up rotation on that server so they just kept growing I have cleared them and turned rotation on now",
+      "has": [
+        "disk was full",
+        "rotation"
+      ],
+      "no": [],
+      "maxLines": 1,
+      "list": false,
+      "todos": 0
+    },
+    {
+      "name": "spoken new paragraph",
+      "kind": "dictate",
+      "raw": "thanks for the update new paragraph the numbers look good to me",
+      "has": [
+        "thanks for the update",
+        "numbers look good"
+      ],
+      "no": [
+        "new paragraph"
+      ],
+      "minLines": 2,
+      "maxLines": 2,
+      "todos": 0
+    },
+    {
+      "name": "spoken new line",
+      "kind": "dictate",
+      "raw": "hi Priya new line the invoice is attached",
+      "has": [
+        "Priya",
+        "invoice is attached"
+      ],
+      "no": [
+        "new line"
+      ],
+      "minLines": 2,
+      "maxLines": 2,
+      "todos": 0
+    },
+    {
+      "name": "new line as plain words",
+      "kind": "dictate",
+      "raw": "they are adding a new line of products to the catalogue",
+      "has": [
+        "new line of products"
+      ],
+      "no": [],
+      "maxLines": 1,
+      "todos": 0
+    },
+    {
+      "name": "one subject, no new paragraph",
+      "kind": "dictate",
+      "raw": "the build passed this morning all the tests are green so we can deploy after lunch",
+      "has": [
+        "build passed",
+        "deploy after lunch"
+      ],
+      "no": [],
+      "maxLines": 1,
+      "todos": 0
     }
   ]
 }

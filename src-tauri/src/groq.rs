@@ -295,7 +295,9 @@ Make these changes only:
 - Remove filler words (um, uh, like, you know) and false starts.
 - When the speaker corrects themselves ("at five, no, six" or "to Rahul, sorry, I mean Rohit"), keep only the correction and drop the words that announced it.
 - Fix punctuation, capitalisation and obvious speech-recognition errors. Start sentences with a capital letter and end a question with a question mark.
-- Split into paragraphs or a list only when the speaker clearly intends one.{rules}
+- Where the speaker says "new paragraph", start a new paragraph with an empty line before it, and where they say "new line", start a new line. Leave those words out. They are ordinary words when they are part of the sentence ("a new line of products").
+- Set a message of four or more sentences out in paragraphs, with an empty line between them: start a new paragraph where the speaker turns to another point, such as an apology or thanks after the main message, a follow-up idea or a different request. Keep a message of up to three sentences as one paragraph, and a longer one too when every sentence is about the same point.
+- Use a list only when the speaker clearly lists items.{rules}
 Keep the speaker's words, meaning, tone and language otherwise.
 
 Reply with one JSON object: {{"text": string, "todos": array}}. "text" is the cleaned transcript.
