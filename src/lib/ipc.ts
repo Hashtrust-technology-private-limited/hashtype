@@ -210,6 +210,7 @@ export const localModelStatus = () => call<ModelStatus>("local_model_status", {}
 /** Progress arrives through the "model-status" event. */
 export const downloadLocalModel = () =>
   call<void>("download_local_model", {}, () => {
+    if (mockModel.state === "downloading") return;
     mockModel.state = "downloading";
     mockTimer = window.setInterval(() => {
       mockModel.done = Math.min(TOTAL, mockModel.done + 40_000_000);

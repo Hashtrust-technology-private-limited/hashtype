@@ -106,7 +106,8 @@ async fn check(name: &str, resp: reqwest::Response) -> Result<reqwest::Response,
         .and_then(|v| v["error"]["message"].as_str().map(str::to_string))
         .unwrap_or_default();
     Err(match status.as_u16() {
-        401 => format!("{name} did not accept the API key."),
+        401 if name == "Groq" => "Groq did not accept the API key.".to_string(),
+        401 => format!("{name} asks for a sign-in, which Hashtype does not send."),
         429 => format!("{name} rate limit reached. Try again shortly."),
         _ => format!("{name} error {}: {detail}", status.as_u16()),
     })

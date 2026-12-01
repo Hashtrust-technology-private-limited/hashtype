@@ -429,6 +429,16 @@ function SpeechModel({ status }: { status: ModelStatus | null }) {
   );
 }
 
+/** Whether an address points at this computer, so text sent there does not leave it. */
+function onThisComputer(address: string) {
+  try {
+    const host = new URL(address.trim()).hostname.toLowerCase();
+    return host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127(\.\d{1,3}){3}$/.test(host);
+  } catch {
+    return false;
+  }
+}
+
 function LocalCleanup({ settings, save }: PageProps) {
   const [address, setAddress] = useState(settings.localCleanupUrl);
   // null while checking; the list once the server answered; empty with an error when it did not.
@@ -454,6 +464,7 @@ function LocalCleanup({ settings, save }: PageProps) {
     else check(settings.localCleanupUrl);
   };
   const chosen = settings.localCleanupModel;
+  const remote = !onThisComputer(settings.localCleanupUrl);
   // Keep the saved choice in the list even when the server is not running right now.
   const options = models && chosen && !models.includes(chosen) ? [chosen, ...models] : (models ?? []);
 
@@ -494,6 +505,12 @@ function LocalCleanup({ settings, save }: PageProps) {
           ))}
         </select>
       </Row>
+      {remote && (
+        <p className="ht-warn" role="alert">
+          This address is not on this computer. {chosen ? "Your" : "If you choose a cleanup model, your"} dictated
+          text, todos and learnings {chosen ? "are" : "will be"} sent there for cleanup. Your voice still stays here.
+        </p>
+      )}
       {error && (
         <p className="ht-warn">
           {error} To clean up text locally, install Ollama from ollama.com, then run{" "}

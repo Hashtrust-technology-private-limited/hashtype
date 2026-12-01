@@ -2,7 +2,8 @@
 //!
 //! Hold a shortcut to record; on release the audio is turned into text and cleaned up,
 //! and the result is typed at the cursor or saved as a todo or learning. In cloud mode
-//! that is Groq; in local mode it all happens on this computer (see `local.rs`).
+//! that is Groq. In local mode speech-to-text runs on this computer (see `local.rs`) and
+//! the optional cleanup goes to the address in settings, Ollama on this computer by default.
 
 mod audio;
 mod commands;

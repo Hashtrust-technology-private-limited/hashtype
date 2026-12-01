@@ -178,7 +178,7 @@ const CANCELLED: &str = "cancelled";
 
 /// Downloads one file to `<name>.part`, carrying on from a part-way file if there is
 /// one, and renames it into place once its checksum passes.
-async fn fetch(app: &AppHandle, client: &Client, dir: &Path, file: &ModelFile, before: u64) -> Result<(), String> {
+async fn fetch(app: &AppHandle, client: &Client, dir: &Path, file: &ModelFile) -> Result<(), String> {
     let local = app.state::<Local>();
     let target = dir.join(file.name);
     if len(&target) == file.size {
@@ -189,6 +189,9 @@ async fn fetch(app: &AppHandle, client: &Client, dir: &Path, file: &ModelFile, b
     if len(&part) > file.size {
         let _ = fs::remove_file(&part);
     }
+    // Everything on disk apart from this file, so progress never steps back when some
+    // of the other files arrived in an earlier run.
+    let others = on_disk(dir) - on_disk_one(dir, file);
 
     let mut hasher = Sha256::new();
     let mut have = 0;
@@ -236,7 +239,7 @@ async fn fetch(app: &AppHandle, client: &Client, dir: &Path, file: &ModelFile, b
             }
             out.write_all(&chunk).map_err(|e| format!("Could not write the model: {e}"))?;
             hasher.update(&chunk);
-            local.done.store(before + have, Ordering::SeqCst);
+            local.done.store(others + have, Ordering::SeqCst);
             if last.elapsed() >= Duration::from_millis(200) {
                 last = Instant::now();
                 announce(app, None);
@@ -264,12 +267,9 @@ async fn fetch_all(app: &AppHandle) -> Result<(), String> {
     // Small files first, so a problem with the address shows up straight away.
     let mut order: Vec<&ModelFile> = FILES.iter().collect();
     order.sort_by_key(|f| f.size);
-    let mut before = 0;
     for file in order {
-        local.done.store(before + on_disk_one(&dir, file), Ordering::SeqCst);
-        fetch(app, &client, &dir, file, before).await?;
-        before += file.size;
-        local.done.store(before, Ordering::SeqCst);
+        fetch(app, &client, &dir, file).await?;
+        local.done.store(on_disk(&dir), Ordering::SeqCst);
     }
     Ok(())
 }
@@ -290,7 +290,11 @@ pub fn start_download(app: &AppHandle) {
         match result {
             Ok(()) => {
                 announce(&app, None);
-                warm(&app);
+                // The model takes a lot of memory: load it only if local mode is on.
+                let mode = app.state::<crate::store::AppState>().data.lock().unwrap().settings.mode.clone();
+                if mode == "local" {
+                    warm(&app);
+                }
             }
             Err(e) if e == CANCELLED => announce(&app, None),
             Err(e) => announce(&app, Some(e)),

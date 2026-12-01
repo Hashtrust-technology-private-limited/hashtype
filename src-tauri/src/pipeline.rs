@@ -11,7 +11,10 @@ use crate::{
     windows,
 };
 use serde::Serialize;
-use std::sync::Mutex;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
 use tauri::{AppHandle, Emitter, Manager};
 
 pub struct Pipeline {
@@ -20,6 +23,9 @@ pub struct Pipeline {
     pub client: reqwest::Client,
     /// The shortcut being held, if any. Only one recording runs at a time.
     active: Mutex<Option<Action>>,
+    /// Whether the recording in progress began in local mode. Decided when the key goes
+    /// down, so switching to Cloud mid-recording cannot send that audio to Groq.
+    began_local: AtomicBool,
     /// Something the settings window should explain when it next opens, for example
     /// "missing-key". Held here because the window may not be listening yet.
     notice: Mutex<Option<String>>,
@@ -32,6 +38,7 @@ impl Pipeline {
             keys: KeyCache::default(),
             client: groq::client(),
             active: Mutex::new(None),
+            began_local: AtomicBool::new(false),
             notice: Mutex::new(None),
         }
     }
@@ -72,7 +79,8 @@ pub fn press(app: &AppHandle, mode: Action) {
         return; // key repeat, or another shortcut is already recording
     }
     let settings = app.state::<AppState>().data.lock().unwrap().settings.clone();
-    if settings.mode == "local" {
+    let local = settings.mode == "local";
+    if local {
         if !local::ready(app) {
             explain_in_settings(app, "missing-model");
             return pill(app, mode, "error", "Download the local speech model to start.");
@@ -89,6 +97,7 @@ pub fn press(app: &AppHandle, mode: Action) {
     match pipeline.recorder.start() {
         Ok(()) => {
             *active = Some(mode);
+            pipeline.began_local.store(local, Ordering::SeqCst);
             pill(app, mode, "listening", "");
         }
         Err(e) => pill(app, mode, "error", &e),
@@ -115,9 +124,10 @@ pub fn release(app: &AppHandle, mode: Action) {
     }
     sound::play(app, Sound::Stop);
     pill(app, mode, "working", "");
+    let local = pipeline.began_local.load(Ordering::SeqCst);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        match run(&app, mode, recording).await {
+        match run(&app, mode, local, recording).await {
             Ok(message) => pill(&app, mode, "done", &message),
             Err(e) => pill(&app, mode, "error", &e),
         }
@@ -177,7 +187,7 @@ fn add_found(app: &AppHandle, t: &groq::FoundTodo) -> Result<crate::store::Todo,
 }
 
 /// Returns the short message the pill shows when it is done.
-async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<String, String> {
+async fn run(app: &AppHandle, mode: Action, local: bool, recording: Recording) -> Result<String, String> {
     let pipeline = app.state::<Pipeline>();
     let state = app.state::<AppState>();
     let settings: Settings = state.data.lock().unwrap().settings.clone();
@@ -185,7 +195,8 @@ async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<Stri
 
     // In local mode the audio never leaves this computer, and cleanup is optional: with
     // no local model chosen, the words are used as the speech model wrote them.
-    let (raw, llm) = if settings.mode == "local" {
+    // `local` is the mode the recording began in, not the one in settings now.
+    let (raw, llm) = if local {
         let raw = local::transcribe(app, recording.samples).await?;
         (raw, groq::Backend::local(&settings.local_cleanup_url, &settings.local_cleanup_model))
     } else {

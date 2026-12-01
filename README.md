@@ -4,7 +4,7 @@ Open-source voice dictation for macOS, Windows and Linux. Hold a key, speak, and
 
 Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MIT license.
 
-> **Status: early build.** Cloud and local dictation are built and are being tested on macOS first. See the roadmap below.
+> **Status: early build.** Cloud dictation is built and is being tested on macOS first. Local dictation is built and has passed a test with the real speech model on Linux; testing on macOS has just started. See the roadmap below.
 
 ## What it does
 
@@ -12,7 +12,7 @@ Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MI
 - **Clean up what you said.** Filler words, false starts and corrections are removed, and punctuation is added.
 - **Voice todos.** A second shortcut saves a todo. Todos sit in four quadrants (Do, Schedule, Delegate, Limit) and open from the menu bar or tray. Hashtype also adds a todo when you commit to something while dictating.
 - **Learnings.** A third shortcut teaches a style rule, such as "never use exclamation marks", that Hashtype follows from then on.
-- **Cloud or local.** Cloud uses Groq with your own API key. Local runs NVIDIA's Parakeet v3 speech model on your computer, with optional cleanup by a local model through Ollama, so nothing leaves it.
+- **Cloud or local.** Cloud uses Groq with your own API key. Local runs NVIDIA's Parakeet v3 speech model on your computer, so your voice never leaves it. Cleanup in local mode is optional and goes to the address you choose: Ollama on your computer by default, which keeps the text there too.
 
 ## What works today
 
@@ -65,7 +65,7 @@ Your audio and text go from your computer straight to Groq. There is no Hashtrus
 2. Press **Download** next to Speech model. The model is NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), about 670 MB, fetched once from a pinned revision on Hugging Face and checked against known checksums. A stopped download carries on where it left off.
 3. Hold the dictate shortcut, speak, and let go. Speech never leaves your computer.
 
-Parakeet v3 understands English and 24 other European languages. Without a cleanup model, your words are typed as the speech model heard them. To remove filler words and find todos locally too, install [Ollama](https://ollama.com), run `ollama pull gemma3:4b` (or any model you like), then pick it under Cleanup model. Any server with an OpenAI-compatible API, such as LM Studio, works if you change the address.
+Parakeet v3 understands English and 24 other European languages. Without a cleanup model, your words are typed as the speech model heard them. To remove filler words and find todos locally too, install [Ollama](https://ollama.com), run `ollama pull gemma3:4b` (or any model you like), then pick it under Cleanup model. Any server with an OpenAI-compatible API, such as LM Studio, works if you change the address. Your dictated text, todos and learnings are sent to that address for cleanup, so keep it on your own computer if the text should not leave it; Settings warns when it is not.
 
 ## Roadmap
 

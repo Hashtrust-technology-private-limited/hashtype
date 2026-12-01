@@ -420,7 +420,6 @@ pub fn delete_api_key(pipeline: State<Pipeline>) -> Res<()> {
     pipeline.keys.delete()
 }
 
-/// Why the settings window was opened by a shortcut, if it was. Read once.
 // ---- local mode ----
 
 #[tauri::command]
@@ -449,6 +448,7 @@ pub async fn local_cleanup_models(pipeline: State<'_, Pipeline>, address: String
     crate::groq::local_models(&pipeline.client, &address).await
 }
 
+/// Why the settings window was opened by a shortcut, if it was. Read once.
 #[tauri::command]
 pub fn take_notice(pipeline: State<Pipeline>) -> Option<String> {
     pipeline.take_notice()
