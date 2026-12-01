@@ -80,7 +80,7 @@ Parakeet v3 understands English and 24 other European languages. Without a clean
 
 ## Develop
 
-You need [Rust](https://rustup.rs), [Node.js 22](https://nodejs.org) and [pnpm](https://pnpm.io). On Linux, also install the [Tauri system libraries](https://tauri.app/start/prerequisites/#linux).
+You need [Rust](https://rustup.rs), [Node.js 22](https://nodejs.org) and [pnpm](https://pnpm.io). On Linux, also install the [Tauri system libraries](https://tauri.app/start/prerequisites/#linux). Linux builds need glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39), because the speech engine for local mode links a prebuilt ONNX Runtime.
 
 ```sh
 pnpm install
