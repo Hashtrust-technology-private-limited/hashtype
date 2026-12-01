@@ -36,6 +36,15 @@ fn single_key_config(keys: &crate::store::Shortcuts) -> (Option<Config>, Vec<Str
         return (None, Vec::new());
     };
     let mut problems = Vec::new();
+    if cfg!(target_os = "windows") && dictate.trigger == hotkey::Trigger::RightCommand {
+        // Windows keeps combinations such as Win+L (lock) for itself and does not let
+        // an app hide them, so the Windows key cannot carry T, L and Q.
+        problems.push(format!(
+            "{}: the Windows key cannot be the talk key. Use RightControl, RightShift or RightAlt",
+            keys.dictate
+        ));
+        return (None, problems);
+    }
     if dictate.letter.is_some() {
         problems.push(format!(
             "{}: dictate must be the key alone, for example RightOption",

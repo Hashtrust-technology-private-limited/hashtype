@@ -3,8 +3,6 @@
 use tauri::{AppHandle, Manager, PhysicalPosition, WebviewWindow};
 
 const MARGIN: f64 = 12.0;
-/// The height of the Windows taskbar at its usual size.
-const TASKBAR: f64 = 48.0;
 
 fn place(window: &WebviewWindow, pos: impl Fn(f64, f64, f64, f64) -> (f64, f64)) {
     let Ok(Some(monitor)) = window.primary_monitor() else {
@@ -13,17 +11,25 @@ fn place(window: &WebviewWindow, pos: impl Fn(f64, f64, f64, f64) -> (f64, f64))
     let Ok(size) = window.outer_size() else {
         return;
     };
-    let area = monitor.size();
-    let origin = monitor.position();
+    // On Windows, the part of the screen the taskbar leaves free, wherever the taskbar
+    // is and however tall. Elsewhere the whole screen, as the positions were tuned for.
+    let (origin, area) = if cfg!(target_os = "windows") {
+        let free = monitor.work_area();
+        (free.position, free.size)
+    } else {
+        (*monitor.position(), *monitor.size())
+    };
     let (x, y) = pos(
         area.width as f64,
         area.height as f64,
         size.width as f64,
         size.height as f64,
     );
+    // Never above or left of the screen, so a window taller than a small screen keeps
+    // its top, with the title and the first rows, in view.
     let _ = window.set_position(PhysicalPosition::new(
-        origin.x as f64 + x,
-        origin.y as f64 + y,
+        origin.x as f64 + x.max(0.0),
+        origin.y as f64 + y.max(0.0),
     ));
 }
 
@@ -57,7 +63,7 @@ pub fn show_todos(app: &AppHandle) {
     place(&w, |sw, sh, ww, wh| {
         let x = sw - ww - MARGIN * scale;
         if cfg!(target_os = "windows") {
-            (x, sh - wh - (MARGIN + TASKBAR) * scale)
+            (x, sh - wh - MARGIN * scale)
         } else {
             (x, (MARGIN + 28.0) * scale)
         }

@@ -221,11 +221,12 @@ impl AppState {
         let _ = fs::create_dir_all(&dir);
         let first_run = !dir.join("settings.json").exists();
         let mut settings: Settings = read(&dir.join("settings.json"));
-        // Early macOS builds used key combinations as a stand-in. Move anyone still on
-        // those untouched defaults to the Right Option key.
-        let moved = cfg!(target_os = "macos") && settings.shortcuts == Shortcuts::combos();
+        // Builds from before a system had its single talk key used key combinations as
+        // a stand-in. Move anyone still on those untouched defaults to the talk key.
+        // Shortcuts the person changed are theirs and stay.
+        let moved = Shortcuts::default() != Shortcuts::combos() && settings.shortcuts == Shortcuts::combos();
         if moved {
-            settings.shortcuts = Shortcuts::right_option();
+            settings.shortcuts = Shortcuts::default();
         }
         let data = Data {
             settings,
