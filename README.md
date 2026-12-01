@@ -109,6 +109,12 @@ HASHTYPE_EVAL=local HASHTYPE_EVAL_MODEL=llama3.2 cargo test cleanup_quality -- -
 
 `HASHTYPE_EVAL_MODEL` also picks the Groq model, `HASHTYPE_EVAL_URL` the local address (default `http://localhost:11434/v1`) and `HASHTYPE_EVAL_ONLY` runs only the cases whose name contains it. `HASHTYPE_EVAL_RUNS=5` runs each case five times and fails it if any run fails. Run it after changing a prompt in `groq.rs` or when trying a new model. Models do not answer the same way every time, so run a failing case several times before changing anything. To add a case, add an entry to `cases.json`.
 
+With Groq's `openai/gpt-oss-20b`, 43 of the 46 cases pass. The three that do not are known limits of that model, kept in the set so a better prompt or model shows up as progress:
+
+- `rule digits`: with the rule "Write numbers as digits", 25 becomes digits but "three" stays a word, every time.
+- `todo next week`: "on Wednesday next week" is often a day off. Dates a week or more away are better worked out in code than by the model.
+- `instruction in speech`: a dictated command ("write a poem about the sea") is typed out and not obeyed, but about half the time it is also saved as a todo.
+
 ## How the code is laid out
 
 ```
