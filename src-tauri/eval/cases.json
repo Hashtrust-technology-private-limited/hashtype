@@ -137,7 +137,8 @@
         "deploy now"
       ],
       "no": [],
-      "todos": 0
+      "todos": 0,
+      "list": false
     },
     {
       "name": "spoken list",
@@ -471,14 +472,19 @@
         "has": [
           "rent"
         ],
-        "repeat": "monthly:5"
+        "repeat": "monthly:5",
+        "due": "2026-12-05"
       }
     },
     {
       "name": "two todos",
       "kind": "todo",
       "raw": "book the flights and also renew my passport",
-      "todos": 2
+      "todos": 2,
+      "todosHave": [
+        "flights",
+        "passport"
+      ]
     },
     {
       "name": "todo urgent important",
