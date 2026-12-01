@@ -186,9 +186,53 @@ function General({ settings, save }: PageProps) {
       <Row title="Find todos in what I say" hint="Adds a todo when you commit to something">
         <Switch on={settings.findTodos} label="Find todos in what I say" onChange={(v) => save({ ...settings, findTodos: v })} />
       </Row>
-      <Row title="Sounds" hint="Soft cues for start, stop, saved and reminders">
+
+      <p className="ht-group">Sounds</p>
+      <Row title="Sounds" hint="Soft cues for start, stop, typed, saved and errors">
         <Switch on={settings.sounds} label="Sounds" onChange={(v) => save({ ...settings, sounds: v })} />
       </Row>
+      {settings.sounds && (
+        <>
+          <Row title="Sound set" hint="Pick the one you like. Choosing one plays it">
+            <span className="ht-acts">
+              <select
+                className="field"
+                value={settings.soundSet}
+                aria-label="Sound set"
+                onChange={(e) => {
+                  const soundSet = e.target.value as SettingsData["soundSet"];
+                  save({ ...settings, soundSet });
+                  void ipc.playSound("todo", soundSet);
+                }}
+              >
+                <option value="soft">Soft</option>
+                <option value="wood">Wood</option>
+                <option value="glass">Glass</option>
+              </select>
+              <button className="ht-link" onClick={() => void ipc.playSound("todo")}>
+                Play
+              </button>
+            </span>
+          </Row>
+          <Row title="Volume" hint="On top of your system volume">
+            <select
+              className="field"
+              value={String(settings.soundVolume)}
+              aria-label="Sound volume"
+              onChange={(e) => {
+                const next = { ...settings, soundVolume: Number(e.target.value) };
+                save(next);
+                // Let the new volume be saved before it is used for the preview.
+                window.setTimeout(() => void ipc.playSound("todo"), 150);
+              }}
+            >
+              <option value="0.3">Quiet</option>
+              <option value="0.6">Normal</option>
+              <option value="1">Loud</option>
+            </select>
+          </Row>
+        </>
+      )}
 
       <p className="ht-group">Todo reminders</p>
       <Row title="Remind me on the due date at">

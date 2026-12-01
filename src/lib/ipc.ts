@@ -48,6 +48,8 @@ const mock = {
     cleanUpText: true,
     findTodos: true,
     sounds: true,
+    soundSet: "soft",
+    soundVolume: 0.6,
     mode: "cloud",
     speechModel: "whisper-large-v3-turbo",
     cleanupModel: "openai/gpt-oss-20b",
@@ -175,3 +177,8 @@ export const clearHistory = () =>
 export const accessibilityAllowed = () =>
   call<boolean>("accessibility_allowed", {}, () => new URLSearchParams(location.search).get("ax") !== "off");
 export const openAccessibilitySettings = () => call<void>("open_accessibility_settings", {}, () => {});
+
+// ---- sounds ----
+
+/** Plays one sound so it can be heard in settings. */
+export const playSound = (name: string, set?: string) => call<void>("play_sound", { name, set }, () => {});

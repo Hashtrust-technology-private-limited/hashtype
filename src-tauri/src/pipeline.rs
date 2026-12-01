@@ -6,6 +6,7 @@ use crate::{
     commands, groq, paste,
     secrets::KeyCache,
     shortcuts::Action,
+    sound::{self, Sound},
     store::{AppState, Settings},
     windows,
 };
@@ -57,6 +58,9 @@ struct PillEvent<'a> {
 }
 
 fn pill(app: &AppHandle, mode: Action, state: &str, message: &str) {
+    if state == "error" {
+        sound::play(app, Sound::Error);
+    }
     windows::show_pill(app);
     let _ = app.emit_to("pill", "pill", PillEvent { mode, state, message });
 }
@@ -74,6 +78,12 @@ pub fn press(app: &AppHandle, mode: Action) {
     if pipeline.keys.get().is_none() {
         explain_in_settings(app, "missing-key");
         return pill(app, mode, "error", "Add your Groq API key to start.");
+    }
+    // The start sound plays first and the microphone opens after it, so the sound
+    // does not end up in the recording.
+    if settings.sounds {
+        sound::play(app, Sound::Start);
+        std::thread::sleep(Sound::START_LENGTH);
     }
     match pipeline.recorder.start() {
         Ok(()) => {
@@ -102,6 +112,7 @@ pub fn release(app: &AppHandle, mode: Action) {
     if recording.is_silent() {
         return pill(app, mode, "error", "Nothing heard.");
     }
+    sound::play(app, Sound::Stop);
     pill(app, mode, "working", "");
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -198,6 +209,7 @@ async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<Stri
                     added += 1;
                 }
             }
+            sound::play(app, if added > 0 { Sound::Todo } else { Sound::Typed });
             match (outcome, added) {
                 (paste::Outcome::CopiedOnly, _) => {
                     "Copied, press Cmd+V to paste. To type for you, Hashtype needs Accessibility: remove it from that list, add it again, then restart Hashtype.".to_string()
@@ -221,6 +233,7 @@ async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<Stri
                 }
             }
             state.add_history("todo", &raw, &texts.join("\n"));
+            sound::play(app, Sound::Todo);
             if texts.len() == 1 {
                 "Todo added".to_string()
             } else {
@@ -233,6 +246,7 @@ async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<Stri
                 .unwrap_or_else(|_| raw.clone());
             commands::create_learning(app, &rule)?;
             state.add_history("learning", &raw, &rule);
+            sound::play(app, Sound::Learning);
             "Learning saved".to_string()
         }
         Action::OpenTodos => String::new(),

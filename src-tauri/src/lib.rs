@@ -14,6 +14,7 @@ mod paste;
 mod pipeline;
 mod secrets;
 mod shortcuts;
+mod sound;
 mod store;
 mod tray;
 mod windows;
@@ -68,6 +69,7 @@ pub fn run() {
             commands::set_api_key,
             commands::delete_api_key,
             commands::take_notice,
+            commands::play_sound,
             commands::accessibility_allowed,
             commands::open_accessibility_settings,
             commands::list_history,

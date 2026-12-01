@@ -58,6 +58,10 @@ pub struct Settings {
     pub clean_up_text: bool,
     pub find_todos: bool,
     pub sounds: bool,
+    /// "soft", "wood" or "glass"
+    pub sound_set: String,
+    /// 0 to 1, on top of the system volume.
+    pub sound_volume: f32,
     /// "cloud" or "local"
     pub mode: String,
     pub speech_model: String,
@@ -74,6 +78,8 @@ impl Default for Settings {
             clean_up_text: true,
             find_todos: true,
             sounds: true,
+            sound_set: "soft".into(),
+            sound_volume: 0.6,
             mode: "cloud".into(),
             speech_model: "whisper-large-v3-turbo".into(),
             cleanup_model: "openai/gpt-oss-20b".into(),

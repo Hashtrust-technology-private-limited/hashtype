@@ -27,7 +27,8 @@ Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MI
 | Todo panel: add, tick, delete with undo, drag or press 1 to 4 to move between quadrants | Works |
 | History of what was said, kept for 30 days on this computer | Works |
 | Local mode (no internet) | Not built yet |
-| Reminders, recurring todos, sounds | Not built yet |
+| Sounds for start, stop, typed, saved and errors, in three sets (soft, wood, glass) | Built, in testing |
+| Reminders and recurring todos | Not built yet |
 
 ## Shortcuts
 
@@ -92,6 +93,7 @@ src-tauri/src/       Rust core (Tauri 2)
   audio.rs           Microphone recording, resampled to 16 kHz mono
   groq.rs            Groq speech-to-text and cleanup prompts
   paste.rs           Typing the result at the cursor through the clipboard
+  sound.rs           Plays the built-in sounds
   secrets.rs         The API key in the system keychain
   store.rs           Settings, todos, learnings and history as JSON files in the config folder
   commands.rs        Commands the UI can call
@@ -103,6 +105,10 @@ src-tauri/src/       Rust core (Tauri 2)
 ```
 
 Your settings, todos, learnings and history stay on your computer, in the app's config folder (`ai.hashtrust.hashtype`).
+
+## Sounds
+
+The sounds are synthesised by `src-tauri/sounds/generate.py` from plain sine waves, so they are original and MIT licensed like the rest of the project. To change them, edit the script and run `python3 src-tauri/sounds/generate.py`.
 
 ## License
 
