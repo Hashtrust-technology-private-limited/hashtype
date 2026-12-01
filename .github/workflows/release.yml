@@ -261,7 +261,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" files/*.dmg files/*.exe files/*.deb files/*.rpm files/*.AppImage \
+          # The Linux packages arrive in a folder each, so look for the downloads by
+          # kind instead of by place, and stop if one is missing.
+          for kind in dmg exe deb rpm AppImage; do
+            found=$(find files -type f -name "*.$kind" | head -n 1)
+            if [ -z "$found" ]; then
+              echo "No .$kind file among the downloads." >&2
+              exit 1
+            fi
+          done
+          mapfile -t downloads < <(find files -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) | sort)
+          gh release create "$GITHUB_REF_NAME" "${downloads[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --draft \
             --title "Hashtype ${GITHUB_REF_NAME#v}" \
