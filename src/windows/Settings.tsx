@@ -621,6 +621,7 @@ function Dictionary() {
           placeholder="Spelled like this, for example Hashtrust"
           value={word}
           aria-label="Word or name"
+          readOnly={saving}
           spellCheck={false}
           onChange={(e) => setWord(e.target.value)}
           onKeyDown={onEnter}
@@ -630,6 +631,7 @@ function Dictionary() {
           placeholder="Sounds like (optional)"
           value={heard}
           aria-label="Sounds like"
+          readOnly={saving}
           spellCheck={false}
           onChange={(e) => setHeard(e.target.value)}
           onKeyDown={onEnter}

@@ -74,6 +74,9 @@ fn is_word_char(c: char) -> bool {
             | '\u{2010}'..='\u{205E}' // dashes, curly quotes, ellipsis
             | '\u{3000}'..='\u{303F}' // CJK punctuation
             | '\u{FF01}'..='\u{FF0F}' // full-width ! to /
+            | '\u{FF1A}'..='\u{FF20}' // full-width : to @
+            | '\u{FF3B}'..='\u{FF40}' // full-width [ to `
+            | '\u{FF5B}'..='\u{FF65}' // full-width { to the half-width middle dot
             | '\u{0964}' | '\u{0965}' // danda
             | '\u{060C}' | '\u{061B}' | '\u{061F}' // Arabic comma, semicolon, question mark
         );
@@ -272,6 +275,7 @@ mod tests {
         // "café" written as e plus a combining accent.
         assert_eq!(apply("cafe\u{301} cafe", &terms), "cafe\u{301} Cafe");
         assert_eq!(apply("“cafe”…", &terms), "“Cafe”…");
+        assert_eq!(apply("cafe：cafe｝", &terms), "Cafe：Cafe｝");
     }
 
     #[test]
