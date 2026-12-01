@@ -130,6 +130,7 @@ export const updateTodo = (todoId: string, patch: TodoPatch) =>
   call<void>("update_todo", { id: todoId, patch }, () => {
     const t = mock.todos.find((x) => x.id === todoId);
     if (t) Object.assign(t, patch);
+    if (t && patch.done !== undefined) t.doneAt = patch.done ? now() : null;
     announce("todos-changed");
   });
 
@@ -152,6 +153,12 @@ export const deleteTodo = (todoId: string) =>
     mock.todos = mock.todos.filter((x) => x.id !== todoId);
     announce("todos-changed");
   });
+
+/** Saves todos and learnings to the Downloads folder. Returns the file's name. */
+export const exportData = (format: "md" | "csv") =>
+  call<string>("export_data", { format }, () => `hashtype-export-sample.${format}`);
+
+export const openSettings = () => call<void>("open_settings", {}, () => {});
 
 // ---- learnings ----
 

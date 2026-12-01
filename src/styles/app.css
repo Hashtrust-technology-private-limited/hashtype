@@ -100,3 +100,13 @@ body.ht-pillwin{background:transparent}
 .ht-menu p{font:600 12.5px/1.4 var(--fb);color:var(--muted);padding:6px 10px}
 .ht-when{display:grid;grid-template-columns:1fr 92px;gap:6px;padding:6px 10px}
 .ht-when .field{min-width:0;height:32px;padding:0 8px;font-size:13px}
+
+/* todo search and export */
+.ht-ph .ht-link,.ht-pf .ht-link{font-size:13px}
+.ht-results{flex:1;min-height:0;overflow-y:auto;padding:4px 16px 16px;border-top:1px solid var(--line)}
+.ht-results .ht-none{margin:10px 0 6px}
+.ht-todo .ht-num{flex:none;width:18px;height:18px;font-size:11px;margin-top:1px}
+.ht-quad[hidden],.ht-axis[hidden]{display:none}
+.ht-menu.ht-export{right:16px;bottom:48px;width:236px}
+.ht-pf>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ht-pf>span:last-child{flex:none}

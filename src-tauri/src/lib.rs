@@ -6,6 +6,7 @@
 
 mod audio;
 mod commands;
+mod export;
 mod groq;
 mod hotkey;
 #[cfg(target_os = "macos")]
@@ -65,6 +66,8 @@ pub fn run() {
             commands::update_todo,
             commands::delete_todo,
             commands::skip_todo,
+            commands::export_data,
+            commands::open_settings,
             commands::list_learnings,
             commands::add_learning,
             commands::update_learning,

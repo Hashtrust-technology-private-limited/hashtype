@@ -257,6 +257,63 @@ pub fn skip_todo(app: AppHandle, state: State<AppState>, id: String) -> Res<()> 
     Ok(())
 }
 
+/// Saves todos and learnings to the Downloads folder as Markdown ("md") or CSV ("csv").
+/// Returns the file's name.
+#[tauri::command]
+pub fn export_data(app: AppHandle, state: State<AppState>, format: String) -> Res<String> {
+    use chrono::TimeZone;
+    let local_date = |at: u64| {
+        chrono::Local
+            .timestamp_opt(at as i64, 0)
+            .single()
+            .map(|d| d.format("%Y-%m-%d").to_string())
+            .unwrap_or_default()
+    };
+    let at = local_now();
+    let (text, extension) = {
+        let data = state.data.lock().unwrap();
+        match format.as_str() {
+            "csv" => (crate::export::csv(&data.todos, &data.learnings, &local_date), "csv"),
+            _ => (
+                crate::export::markdown(&data.todos, &data.learnings, &at.format("%Y-%m-%d").to_string(), &local_date),
+                "md",
+            ),
+        }
+    };
+    let folder = app
+        .path()
+        .download_dir()
+        .map_err(|_| "Could not find your Downloads folder.".to_string())?;
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    // Never write over a file that is already there: a second export in the same second
+    // gets "-2", "-3" and so on.
+    let stamp = at.format("%Y-%m-%d-%H%M%S");
+    for n in 1..100 {
+        let name = match n {
+            1 => format!("hashtype-export-{stamp}.{extension}"),
+            n => format!("hashtype-export-{stamp}-{n}.{extension}"),
+        };
+        let file = std::fs::OpenOptions::new().write(true).create_new(true).open(folder.join(&name));
+        match file {
+            Ok(mut file) => {
+                use std::io::Write;
+                file.write_all(text.as_bytes())
+                    .map_err(|e| format!("Could not save the export: {e}"))?;
+                return Ok(name);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("Could not save the export: {e}")),
+        }
+    }
+    Err("Could not save the export: too many files with the same name.".into())
+}
+
+/// Opens the settings window, for the link in the todo panel.
+#[tauri::command]
+pub fn open_settings(app: AppHandle) {
+    crate::windows::show_settings(&app);
+}
+
 // ---- learnings ----
 
 #[tauri::command]
