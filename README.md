@@ -188,7 +188,7 @@ Say "remind me to call the bank tomorrow at four" or "every Monday, send the wee
 
 A reminder has Done, Later today and Tomorrow buttons (on macOS they sit under the notification's Options button), and clicking it opens the todo panel. Whether notifications show at all is controlled by your system's notification settings.
 
-In Do Not Disturb or a Focus your system holds the notification back, and the reminder chime stays silent too. How that works differs by system:
+In Do Not Disturb or a Focus your system holds the notification back. Hashtype leaves out its reminder chime as well where it can tell, which differs by system:
 
 - macOS: an app cannot ask whether a Focus is on without Full Disk Access or a signed app with its own permission. So the reminder carries a system sound (Glass) instead of the Hashtype chime, and macOS leaves it out in a Focus. Switch off "Quiet in Do Not Disturb" in Settings to always hear the Hashtype chime.
 - Windows: a full-screen app or game, a presentation, or quiet hours. Windows gives apps no documented way to read the Do Not Disturb switch itself, so that alone is not noticed.
