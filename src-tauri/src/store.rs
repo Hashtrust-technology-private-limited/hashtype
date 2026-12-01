@@ -135,6 +135,18 @@ pub struct Learning {
     pub created_at: u64,
 }
 
+/// A name or term the person wants spelled their way. See `dictionary.rs`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Term {
+    pub id: String,
+    pub word: String,
+    /// Other spellings speech-to-text may produce for it, such as "hash trust".
+    #[serde(default)]
+    pub heard_as: Vec<String>,
+    pub created_at: u64,
+}
+
 /// One thing that was said, with the raw transcript and what Hashtype made of it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -156,6 +168,7 @@ pub struct Data {
     pub settings: Settings,
     pub todos: Vec<Todo>,
     pub learnings: Vec<Learning>,
+    pub terms: Vec<Term>,
     pub history: Vec<HistoryItem>,
     /// The local date ("YYYY-MM-DD") the morning summary was last sent.
     pub last_summary: String,
@@ -204,6 +217,7 @@ impl AppState {
             settings,
             todos: read(&dir.join("todos.json")),
             learnings: read(&dir.join("learnings.json")),
+            terms: read(&dir.join("dictionary.json")),
             history: read(&dir.join("history.json")),
             last_summary: read(&dir.join("summary.json")),
         };
@@ -236,6 +250,10 @@ impl AppState {
     }
     pub fn save_last_summary(&self, date: &str) -> Result<(), String> {
         self.write("summary.json", &date)
+    }
+    /// Takes the locked data, like `save_todos`.
+    pub fn save_terms(&self, data: &Data) -> Result<(), String> {
+        self.write("dictionary.json", &data.terms)
     }
     pub fn save_learnings(&self, v: &[Learning]) -> Result<(), String> {
         self.write("learnings.json", &v)

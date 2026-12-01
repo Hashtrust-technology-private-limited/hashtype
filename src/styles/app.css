@@ -112,3 +112,4 @@ body.ht-pillwin{background:transparent}
 .ht-pf>span:last-child{flex:none}
 .ht-warn .mono{font:500 12px/1 var(--fm)}
 .ht-acts input.field.mono.wide{width:250px}
+.ht-heard{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}

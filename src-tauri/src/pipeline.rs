@@ -3,11 +3,11 @@
 
 use crate::{
     audio::{Recorder, Recording},
-    commands, groq, local, paste,
+    commands, dictionary, groq, local, paste,
     secrets::KeyCache,
     shortcuts::Action,
     sound::{self, Sound},
-    store::{AppState, Settings},
+    store::{AppState, Settings, Term},
     windows,
 };
 use serde::Serialize;
@@ -182,8 +182,9 @@ fn enabled_learnings(app: &AppHandle) -> Vec<String> {
         .collect()
 }
 
-fn add_found(app: &AppHandle, t: &groq::FoundTodo) -> Result<crate::store::Todo, String> {
-    commands::create_todo(app, &t.text, Some(t.quadrant()), t.due.as_deref(), t.repeat.as_deref())
+fn add_found(app: &AppHandle, t: &groq::FoundTodo, terms: &[Term]) -> Result<crate::store::Todo, String> {
+    let text = dictionary::apply(&t.text, terms);
+    commands::create_todo(app, &text, Some(t.quadrant()), t.due.as_deref(), t.repeat.as_deref())
 }
 
 /// Returns the short message the pill shows when it is done.
@@ -192,6 +193,8 @@ async fn run(app: &AppHandle, mode: Action, local: bool, recording: Recording) -
     let state = app.state::<AppState>();
     let settings: Settings = state.data.lock().unwrap().settings.clone();
     let client = &pipeline.client;
+    let terms: Vec<Term> = state.data.lock().unwrap().terms.clone();
+    let term_rules = dictionary::cleanup_block(&terms);
 
     // In local mode the audio never leaves this computer, and cleanup is optional: with
     // no local model chosen, the words are used as the speech model wrote them.
@@ -201,12 +204,16 @@ async fn run(app: &AppHandle, mode: Action, local: bool, recording: Recording) -
         (raw, groq::Backend::local(&settings.local_cleanup_url, &settings.local_cleanup_model))
     } else {
         let key = pipeline.keys.get().ok_or("Add your Groq API key in Settings.")?;
-        let raw = groq::transcribe(client, &key, &settings.speech_model, recording.to_wav()?).await?;
+        let raw = groq::transcribe(client, &key, &settings.speech_model, recording.to_wav()?, &dictionary::speech_hint(&terms)).await?;
         (raw, Some(groq::Backend::groq(&key, &settings.cleanup_model)))
     };
     if raw.is_empty() {
         return Err("Nothing heard.".into());
     }
+    // Fix the spelling of the person's own terms straight away, so it holds with or
+    // without a cleanup model. `heard` keeps the words exactly as recognised, for History.
+    let heard = raw;
+    let raw = dictionary::apply(&heard, &terms);
     let today = groq::today_line(crate::store::local_now());
 
     let message = match mode {
@@ -215,19 +222,20 @@ async fn run(app: &AppHandle, mode: Action, local: bool, recording: Recording) -
             let cleaned = match &llm {
                 Some(llm) if settings.clean_up_text => {
                     let rules = enabled_learnings(app);
-                    groq::clean(client, llm, &raw, &rules, settings.find_todos, &today).await.ok()
+                    groq::clean(client, llm, &raw, &rules, settings.find_todos, &today, &term_rules).await.ok()
                 }
                 _ => None,
             };
             let (text, todos) = match cleaned {
-                Some(c) => (c.text, c.todos),
+                // Once more after cleanup, in case the model changed a spelling back.
+                Some(c) => (dictionary::apply(&c.text, &terms), c.todos),
                 None => (raw.clone(), Vec::new()),
             };
-            state.add_history("dictate", &raw, &text);
+            state.add_history("dictate", &heard, &text);
             let outcome = paste::paste(app, text).await?;
             let mut added = 0;
             for t in &todos {
-                if add_found(app, t).is_ok() {
+                if add_found(app, t, &terms).is_ok() {
                     added += 1;
                 }
             }
@@ -248,7 +256,7 @@ async fn run(app: &AppHandle, mode: Action, local: bool, recording: Recording) -
         Action::Todo => {
             // If sorting fails, save the words as said, in Schedule.
             let found = match &llm {
-                Some(llm) => groq::todos_from_speech(client, llm, &raw, &today).await.unwrap_or_default(),
+                Some(llm) => groq::todos_from_speech(client, llm, &raw, &today, &term_rules).await.unwrap_or_default(),
                 None => Vec::new(),
             };
             let mut texts = Vec::new();
@@ -256,10 +264,10 @@ async fn run(app: &AppHandle, mode: Action, local: bool, recording: Recording) -
                 texts.push(commands::create_todo(app, &raw, None, None, None)?.text);
             } else {
                 for t in &found {
-                    texts.push(add_found(app, t)?.text);
+                    texts.push(add_found(app, t, &terms)?.text);
                 }
             }
-            state.add_history("todo", &raw, &texts.join("\n"));
+            state.add_history("todo", &heard, &texts.join("\n"));
             sound::play(app, Sound::Todo);
             if texts.len() == 1 {
                 "Todo added".to_string()
@@ -273,7 +281,7 @@ async fn run(app: &AppHandle, mode: Action, local: bool, recording: Recording) -
                 None => raw.clone(),
             };
             commands::create_learning(app, &rule)?;
-            state.add_history("learning", &raw, &rule);
+            state.add_history("learning", &heard, &rule);
             sound::play(app, Sound::Learning);
             "Learning saved".to_string()
         }

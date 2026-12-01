@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { HistoryItem, Learning, ModelStatus, Quadrant, Settings, Todo } from "./types";
+import type { HistoryItem, Learning, ModelStatus, Quadrant, Settings, Term, Todo } from "./types";
 
 export const inTauri = "__TAURI_INTERNALS__" in window;
 
@@ -85,6 +85,10 @@ const mock = {
     { id: id(), text: "Never use exclamation marks.", enabled: true, createdAt: now() },
     { id: id(), text: "Use British spelling.", enabled: false, createdAt: now() },
   ] as Learning[],
+  terms: [
+    { id: id(), word: "Hashtrust", heardAs: ["hash trust", "hashtrusts"], createdAt: now() },
+    { id: id(), word: "Parakeet", heardAs: [], createdAt: now() },
+  ] as Term[],
 };
 const mockHistory: HistoryItem[] = [
   {
@@ -197,6 +201,36 @@ export const setApiKey = (key: string) =>
 export const deleteApiKey = () =>
   call<void>("delete_api_key", {}, () => {
     mockKey = false;
+  });
+
+// ---- dictionary ----
+
+export const listTerms = () => call("list_terms", {}, () => structuredClone(mock.terms));
+
+/** `heardAs` is the "sounds like" box as typed: spellings separated by commas. */
+export const addTerm = (word: string, heardAs: string) =>
+  call<Term>("add_term", { word, heardAs }, () => {
+    const clean = word.trim();
+    if (mock.terms.some((t) => t.word.toLowerCase() === clean.toLowerCase())) throw `${clean} is already in the dictionary.`;
+    const heard = heardAs
+      .split(/[,;]/)
+      .map((h) => h.trim())
+      .filter(Boolean)
+      // Like the core: drop a spelling that is the word itself, or a repeat.
+      .filter(
+        (h, i, all) =>
+          h.toLowerCase() !== clean.toLowerCase() && all.findIndex((x) => x.toLowerCase() === h.toLowerCase()) === i,
+      );
+    const t: Term = { id: id(), word: clean, heardAs: heard, createdAt: now() };
+    mock.terms.push(t);
+    announce("terms-changed");
+    return t;
+  });
+
+export const deleteTerm = (termId: string) =>
+  call<void>("delete_term", { id: termId }, () => {
+    mock.terms = mock.terms.filter((t) => t.id !== termId);
+    announce("terms-changed");
   });
 
 // ---- local mode ----

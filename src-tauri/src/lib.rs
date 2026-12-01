@@ -7,6 +7,7 @@
 
 mod audio;
 mod commands;
+mod dictionary;
 mod export;
 mod groq;
 mod hotkey;
@@ -78,6 +79,9 @@ pub fn run() {
             commands::add_learning,
             commands::update_learning,
             commands::delete_learning,
+            commands::list_terms,
+            commands::add_term,
+            commands::delete_term,
             commands::shortcut_problems,
             commands::has_api_key,
             commands::set_api_key,
