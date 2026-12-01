@@ -2,11 +2,8 @@
 //! macOS allows only for apps switched on under Privacy & Security > Accessibility.
 
 use crate::{
-    hotkey::{decide_start, Command, Config, Input, Machine, StartDecision, Trigger, START_GRACE},
+    hotkey::{spawn_commands, Command, Config, Input, Machine, SharedConfig, Trigger},
     paste::mac::may_press_keys,
-    pipeline,
-    shortcuts::Action,
-    windows,
 };
 use core_foundation::{
     base::TCFType,
@@ -21,7 +18,7 @@ use std::{
     ffi::c_void,
     sync::{
         atomic::{AtomicPtr, Ordering},
-        mpsc::{channel, Sender},
+        mpsc::Sender,
         Arc, Mutex,
     },
     thread,
@@ -67,9 +64,6 @@ fn letter(keycode: i64) -> Option<char> {
         _ => return None,
     })
 }
-
-/// The shortcuts the watcher should react to. `None` switches it off.
-pub type SharedConfig = Arc<Mutex<Option<Config>>>;
 
 struct Watcher {
     config: SharedConfig,
@@ -127,38 +121,7 @@ impl Watcher {
 
 /// Starts the watcher. It waits until Accessibility is allowed, then runs for good.
 pub fn start(app: AppHandle, config: SharedConfig) {
-    // Commands run on their own thread so the tap callback returns at once. macOS
-    // switches off a tap whose callback is slow.
-    let (tx, rx) = channel::<Command>();
-    thread::spawn(move || {
-        let run = |command: Command| match command {
-            Command::Start => pipeline::press(&app, Action::Dictate),
-            Command::Switch(mode) => pipeline::switch_mode(&app, mode),
-            Command::Finish => pipeline::finish(&app),
-            Command::Cancel => pipeline::cancel(&app),
-            Command::OpenTodos => windows::toggle_todos(&app),
-        };
-        while let Ok(command) = rx.recv() {
-            if command != Command::Start {
-                run(command);
-                continue;
-            }
-            // Wait a moment to see whether this press is Q for the todo panel, T or L,
-            // or just a tap, before opening the microphone.
-            let next = rx.recv_timeout(START_GRACE).ok();
-            match decide_start(next) {
-                StartDecision::Skip => {}
-                StartDecision::Listen(mode) => {
-                    pipeline::press(&app, mode);
-                    if let Some(next) = next {
-                        if !matches!(next, Command::Switch(_)) {
-                            run(next);
-                        }
-                    }
-                }
-            }
-        }
-    });
+    let tx = spawn_commands(app);
 
     thread::spawn(move || {
         while !may_press_keys() {

@@ -3,6 +3,13 @@ import * as ipc from "../lib/ipc";
 import { Mark } from "../lib/Mark";
 import type { HistoryItem, Learning, ModelStatus, Settings as SettingsData, Shortcuts, Term } from "../lib/types";
 
+// The keyboard watcher behind single-key shortcuts exists on macOS and Windows.
+const onMac = /Mac/i.test(navigator.userAgent);
+const onLinux = !onMac && !/Windows/i.test(navigator.userAgent);
+const singleKeys = onMac
+  ? "RightOption, RightControl, RightCommand or RightShift"
+  : "RightControl, RightShift or RightAlt";
+
 type Page = "General" | "AI models" | "Learnings" | "Dictionary" | "History";
 const PAGES: Page[] = ["General", "AI models", "Learnings", "Dictionary", "History"];
 
@@ -193,12 +200,15 @@ function General({ settings, save }: PageProps) {
           />
         </Row>
       ))}
-      <p className="ht-note">
-        Type a combination such as Alt+Shift+D. On a Mac you can also use one key alone: RightOption,
-        RightControl, RightCommand or RightShift to dictate, and that key plus a letter for the others (the
-        letter's position on a US keyboard). Tap
-        it twice to keep listening hands-free, and press it again to finish. Esc cancels.
-      </p>
+      {onLinux ? (
+        <p className="ht-note">Type a combination such as Alt+Shift+D.</p>
+      ) : (
+        <p className="ht-note">
+          Type a combination such as Alt+Shift+D, or use one key alone: {singleKeys} to dictate, and that key
+          plus a letter for the others{onMac && " (the letter's position on a US keyboard)"}. Tap it twice to
+          keep listening hands-free, and press it again to finish. Esc cancels.
+        </p>
+      )}
       {problems.length > 0 && (
         <div className="ht-warn" role="alert">
           These shortcuts could not be set, usually because another app uses them: {problems.join("; ")}
