@@ -1,0 +1,6 @@
+# Pinned for now. Cargo 1.100 changed where build scripts put their output, and the
+# ONNX Runtime crate that local mode uses (ort-sys 2.0.0-rc.12) then fails to build on
+# Windows. The fix is in ort-sys rc.14, which transcribe-rs does not support yet.
+# Remove this file once transcribe-rs moves to a newer ort.
+[toolchain]
+channel = "1.99.0"
