@@ -36,10 +36,11 @@ impl Recording {
     pub fn is_silent(&self) -> bool {
         const FRAME: usize = TARGET_RATE as usize / 50; // 20 ms
         const SHORTEST_SPEECH: usize = 8; // frames, 160 ms
+        // A frame is loud when a tenth of it is, so a lone spike does not make one.
         let loud = self
             .samples
             .chunks(FRAME)
-            .filter(|frame| frame.iter().any(|s| s.abs() >= 0.01))
+            .filter(|frame| frame.iter().filter(|s| s.abs() >= 0.01).count() >= FRAME / 10)
             .count();
         loud < SHORTEST_SPEECH
     }
@@ -251,5 +252,9 @@ mod tests {
         assert!(with_burst(second * 70 / 1000).is_silent());
         // "OK" takes about a quarter of a second.
         assert!(!with_burst(second / 4).is_silent());
+        // Spikes of a single sample, however many frames they land in, are not speech.
+        let mut samples = vec![0.0f32; second];
+        samples.iter_mut().step_by(second / 50).for_each(|s| *s = 0.5);
+        assert!(Recording { samples }.is_silent());
     }
 }
