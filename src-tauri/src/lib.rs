@@ -27,15 +27,14 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle();
             let state = store::AppState::load(handle);
-            let first_run = state.first_run;
             app.manage(state);
             app.manage(shortcuts::Registered::default());
             app.manage(pipeline::Pipeline::new());
             tray::build(handle)?;
             shortcuts::register_all(handle);
-            if first_run {
-                windows::show_settings(handle);
-            }
+            // Show a window on launch so it is clear the app has started. It carries on
+            // in the menu bar or tray after the window is closed.
+            windows::show_settings(handle);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -64,6 +63,14 @@ pub fn run() {
             commands::list_history,
             commands::clear_history,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Hashtype");
+        .build(tauri::generate_context!())
+        .expect("error while starting Hashtype")
+        .run(|_app, _event| {
+            // macOS: opening the app again while it is running (from Finder, Spotlight or
+            // the Dock) brings the settings window forward.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                windows::show_settings(_app);
+            }
+        });
 }

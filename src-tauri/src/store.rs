@@ -119,7 +119,6 @@ pub struct Data {
 pub struct AppState {
     dir: PathBuf,
     pub data: Mutex<Data>,
-    pub first_run: bool,
 }
 
 pub fn now() -> u64 {
@@ -153,7 +152,6 @@ impl AppState {
         let state = Self {
             dir,
             data: Mutex::new(data),
-            first_run,
         };
         if first_run {
             let _ = state.save_settings(&Settings::default());
