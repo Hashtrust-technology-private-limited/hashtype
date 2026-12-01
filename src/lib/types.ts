@@ -17,6 +17,7 @@ export interface Settings {
   cleanupModel: string;
   reminderTime: string;
   morningSummary: boolean;
+  reminderSound: boolean;
 }
 
 export type Quadrant = 1 | 2 | 3 | 4;
@@ -26,7 +27,9 @@ export interface Todo {
   text: string;
   quadrant: Quadrant;
   done: boolean;
+  /** Local "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM". */
   due?: string | null;
+  /** "daily", "weekdays", "weekly:mon", "monthly:15" or "every:3". */
   repeat?: string | null;
   createdAt: number;
   doneAt?: number | null;

@@ -3,8 +3,8 @@
 
 use crate::{
     pipeline::Pipeline,
-    shortcuts,
-    store::{now, AppState, HistoryItem, Learning, Settings, Todo},
+    schedule, shortcuts,
+    store::{local_now, now, AppState, HistoryItem, Learning, Settings, Todo},
 };
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -47,20 +47,29 @@ pub fn list_todos(state: State<AppState>) -> Vec<Todo> {
 }
 
 /// Adds a todo and tells every window. Used by the UI and by voice.
-pub fn create_todo(app: &AppHandle, text: &str, quadrant: Option<u8>) -> Res<Todo> {
+/// `due` and `repeat` are checked here; anything not understood is left off.
+pub fn create_todo(
+    app: &AppHandle,
+    text: &str,
+    quadrant: Option<u8>,
+    due: Option<&str>,
+    repeat: Option<&str>,
+) -> Res<Todo> {
     let state = app.state::<AppState>();
     let text = text.trim().to_string();
     if text.is_empty() {
         return Err("A todo needs some text.".into());
     }
+    let (due, repeat) = schedule::normalise(due, repeat, local_now().date());
     let todo = Todo {
         id: Uuid::new_v4().to_string(),
         text,
         // Schedule is the default when nothing says otherwise.
         quadrant: quadrant.filter(|q| (1..=4).contains(q)).unwrap_or(2),
         done: false,
-        due: None,
-        repeat: None,
+        due,
+        repeat,
+        reminded_for: None,
         created_at: now(),
         done_at: None,
     };
@@ -75,8 +84,14 @@ pub fn create_todo(app: &AppHandle, text: &str, quadrant: Option<u8>) -> Res<Tod
 }
 
 #[tauri::command]
-pub fn add_todo(app: AppHandle, text: String, quadrant: Option<u8>) -> Res<Todo> {
-    create_todo(&app, &text, quadrant)
+pub fn add_todo(
+    app: AppHandle,
+    text: String,
+    quadrant: Option<u8>,
+    due: Option<String>,
+    repeat: Option<String>,
+) -> Res<Todo> {
+    create_todo(&app, &text, quadrant, due.as_deref(), repeat.as_deref())
 }
 
 #[derive(Deserialize)]
@@ -121,17 +136,36 @@ pub fn update_todo(app: AppHandle, state: State<AppState>, id: String, patch: To
                 todo.quadrant = q;
             }
         }
+        let today = local_now().date();
+        if patch.due.is_some() || patch.repeat.is_some() {
+            let due = patch.due.unwrap_or_else(|| todo.due.clone());
+            let repeat = patch.repeat.unwrap_or_else(|| todo.repeat.clone());
+            (todo.due, todo.repeat) = schedule::normalise(due.as_deref(), repeat.as_deref(), today);
+        }
+        let mut next = None;
         if let Some(done) = patch.done {
             ticked = done && !todo.done;
             todo.done = done;
             todo.done_at = done.then(now);
+            // Ticking a repeating todo finishes this round and opens the next one. The
+            // finished round stops repeating, so un-ticking it cannot make a second copy.
+            if ticked {
+                if let Some(rule) = todo.repeat.take() {
+                    next = schedule::next_due(todo.due.as_deref(), &rule, today).map(|due| Todo {
+                        id: Uuid::new_v4().to_string(),
+                        text: todo.text.clone(),
+                        quadrant: todo.quadrant,
+                        done: false,
+                        due: Some(due),
+                        repeat: Some(rule),
+                        reminded_for: None,
+                        created_at: now(),
+                        done_at: None,
+                    });
+                }
+            }
         }
-        if let Some(due) = patch.due {
-            todo.due = due;
-        }
-        if let Some(repeat) = patch.repeat {
-            todo.repeat = repeat;
-        }
+        data.todos.extend(next);
         data.todos.clone()
     };
     state.save_todos(&todos)?;
@@ -147,6 +181,26 @@ pub fn delete_todo(app: AppHandle, state: State<AppState>, id: String) -> Res<()
     let todos = {
         let mut data = state.data.lock().unwrap();
         data.todos.retain(|t| t.id != id);
+        data.todos.clone()
+    };
+    state.save_todos(&todos)?;
+    let _ = app.emit("todos-changed", ());
+    Ok(())
+}
+
+/// Skips this round of a repeating todo: it moves to its next date and stays open.
+#[tauri::command]
+pub fn skip_todo(app: AppHandle, state: State<AppState>, id: String) -> Res<()> {
+    let todos = {
+        let mut data = state.data.lock().unwrap();
+        let todo = data
+            .todos
+            .iter_mut()
+            .find(|t| t.id == id)
+            .ok_or("That todo no longer exists.")?;
+        let rule = todo.repeat.clone().ok_or("That todo does not repeat.")?;
+        let next = schedule::next_due(todo.due.as_deref(), &rule, local_now().date());
+        todo.due = next.or(todo.due.take());
         data.todos.clone()
     };
     state.save_todos(&todos)?;

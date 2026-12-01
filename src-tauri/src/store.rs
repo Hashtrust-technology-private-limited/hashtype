@@ -69,6 +69,8 @@ pub struct Settings {
     /// 24-hour "HH:MM", used when a todo has a date but no time.
     pub reminder_time: String,
     pub morning_summary: bool,
+    /// The reminder chime can be switched off on its own.
+    pub reminder_sound: bool,
 }
 
 impl Default for Settings {
@@ -85,6 +87,7 @@ impl Default for Settings {
             cleanup_model: "openai/gpt-oss-20b".into(),
             reminder_time: "09:00".into(),
             morning_summary: true,
+            reminder_sound: true,
         }
     }
 }
@@ -97,12 +100,16 @@ pub struct Todo {
     /// 1 Do, 2 Schedule, 3 Delegate, 4 Limit
     pub quadrant: u8,
     pub done: bool,
-    /// ISO date or date-time, if the todo has one.
+    /// Local "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", if the todo has one. See `schedule.rs`.
     #[serde(default)]
     pub due: Option<String>,
-    /// For example "daily", "weekly:mon", "monthly:1".
+    /// "daily", "weekdays", "weekly:mon", "monthly:15" or "every:3".
     #[serde(default)]
     pub repeat: Option<String>,
+    /// The due value a reminder was last sent for, so each one is sent once. Changing
+    /// the due date, as snooze does, makes the todo remind again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reminded_for: Option<String>,
     pub created_at: u64,
     #[serde(default)]
     pub done_at: Option<u64>,
@@ -139,11 +146,18 @@ pub struct Data {
     pub todos: Vec<Todo>,
     pub learnings: Vec<Learning>,
     pub history: Vec<HistoryItem>,
+    /// The local date ("YYYY-MM-DD") the morning summary was last sent.
+    pub last_summary: String,
 }
 
 pub struct AppState {
     dir: PathBuf,
     pub data: Mutex<Data>,
+}
+
+/// The time on the wall clock here, which is what due dates are written in.
+pub fn local_now() -> chrono::NaiveDateTime {
+    chrono::Local::now().naive_local()
 }
 
 pub fn now() -> u64 {
@@ -180,6 +194,7 @@ impl AppState {
             todos: read(&dir.join("todos.json")),
             learnings: read(&dir.join("learnings.json")),
             history: read(&dir.join("history.json")),
+            last_summary: read(&dir.join("summary.json")),
         };
         let state = Self {
             dir,
@@ -205,6 +220,9 @@ impl AppState {
     }
     pub fn save_todos(&self, v: &[Todo]) -> Result<(), String> {
         self.write("todos.json", &v)
+    }
+    pub fn save_last_summary(&self, date: &str) -> Result<(), String> {
+        self.write("summary.json", &date)
     }
     pub fn save_learnings(&self, v: &[Learning]) -> Result<(), String> {
         self.write("learnings.json", &v)
