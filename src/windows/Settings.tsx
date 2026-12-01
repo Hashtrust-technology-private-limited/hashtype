@@ -591,9 +591,12 @@ function Dictionary() {
     return ipc.on("terms-changed", refresh);
   }, [refresh]);
 
+  // True while a word is being saved, so a second Enter cannot send it twice.
+  const [saving, setSaving] = useState(false);
   const add = () => {
-    if (!word.trim()) return;
+    if (!word.trim() || saving) return;
     setError("");
+    setSaving(true);
     ipc
       .addTerm(word, heard)
       .then(() => {
@@ -601,7 +604,8 @@ function Dictionary() {
         setHeard("");
         wordInput.current?.focus();
       })
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(String(e)))
+      .finally(() => setSaving(false));
   };
   const onEnter = (e: React.KeyboardEvent) => e.key === "Enter" && add();
 
@@ -630,7 +634,7 @@ function Dictionary() {
           onChange={(e) => setHeard(e.target.value)}
           onKeyDown={onEnter}
         />
-        <button className="btn dk compact" onClick={add} disabled={!word.trim()}>
+        <button className="btn dk compact" onClick={add} disabled={!word.trim() || saving}>
           Add
         </button>
       </div>
@@ -638,7 +642,11 @@ function Dictionary() {
         If a word keeps coming out wrong, put the wrong spelling under Sounds like, with commas between several. Hashtype
         replaces it every time, even with cleanup switched off.
       </p>
-      {error && <p className="ht-warn">{error}</p>}
+      {error && (
+        <p className="ht-warn" role="alert">
+          {error}
+        </p>
+      )}
       <p className="ht-group">Your words</p>
       {items.length === 0 && <div className="ht-empty">No words yet.</div>}
       {items.map((t) => (

@@ -21,8 +21,14 @@ pub fn heard_as(text: &str) -> Vec<String> {
     out
 }
 
+/// One character with case differences removed. Lowercasing alone leaves the Greek
+/// final sigma apart from the ordinary one, so that is folded too.
+fn fold(c: char) -> impl Iterator<Item = char> {
+    c.to_lowercase().map(|l| if l == 'ς' { 'σ' } else { l })
+}
+
 fn same(a: &str, b: &str) -> bool {
-    a.to_lowercase() == b.to_lowercase()
+    a.chars().flat_map(fold).eq(b.chars().flat_map(fold))
 }
 
 /// Checks a new term against the ones already saved and tidies it.
@@ -39,6 +45,15 @@ pub fn new_term(existing: &[Term], word: &str, heard: &str) -> Result<(String, V
     }
     // A spelling that is the word itself adds nothing.
     let heard: Vec<String> = heard_as(heard).into_iter().filter(|h| !same(h, &word)).collect();
+    // Each spelling can lead to one term only, or the second would never be used.
+    for other in existing {
+        if other.heard_as.iter().any(|h| same(h, &word)) {
+            return Err(format!("{word} is already a \"sounds like\" spelling of {}.", other.word));
+        }
+        if let Some(taken) = heard.iter().find(|h| same(h, &other.word) || other.heard_as.iter().any(|o| same(o, h))) {
+            return Err(format!("\"{taken}\" already leads to {}.", other.word));
+        }
+    }
     Ok((word, heard))
 }
 
@@ -49,8 +64,20 @@ fn has_own_casing(word: &str) -> bool {
     word.chars().skip(1).any(|c| c.is_uppercase())
 }
 
+/// Part of a word: anything that is not a space or punctuation. Asking only for
+/// letters and digits would leave out the vowel signs and accents that many scripts
+/// write as separate characters, and a match could then end in the middle of a word.
 fn is_word_char(c: char) -> bool {
-    c.is_alphanumeric()
+    let punctuation = c.is_ascii_punctuation()
+        || matches!(c,
+            '\u{00A1}'..='\u{00BF}'   // ¡ « » ¿ and similar
+            | '\u{2010}'..='\u{205E}' // dashes, curly quotes, ellipsis
+            | '\u{3000}'..='\u{303F}' // CJK punctuation
+            | '\u{FF01}'..='\u{FF0F}' // full-width ! to /
+            | '\u{0964}' | '\u{0965}' // danda
+            | '\u{060C}' | '\u{061B}' | '\u{061F}' // Arabic comma, semicolon, question mark
+        );
+    !c.is_whitespace() && !c.is_control() && !punctuation
 }
 
 /// If `pattern` starts at `at` in `text`, ignoring case, returns where the match ends.
@@ -72,7 +99,7 @@ fn match_at(text: &[char], at: usize, pattern: &[char]) -> Option<usize> {
             }
         } else {
             let c = *text.get(i)?;
-            if !c.to_lowercase().eq(p.to_lowercase()) {
+            if !fold(c).eq(fold(p)) {
                 return None;
             }
             i += 1;
@@ -135,21 +162,32 @@ pub fn speech_hint(terms: &[Term]) -> String {
     out
 }
 
-/// What the cleanup model is told about the terms. Empty when there are none.
+/// How much of the cleanup prompt the terms may take, so a large dictionary cannot
+/// push a request past what the model accepts.
+const CLEANUP_CHARS: usize = 4000;
+
+/// What the cleanup model is told about the terms. Empty when there are none. When
+/// they do not all fit, the newest are kept, each one whole. The direct fix in `apply`
+/// still covers every term.
 pub fn cleanup_block(terms: &[Term]) -> String {
-    if terms.is_empty() {
+    let mut list: Vec<String> = Vec::new();
+    let mut used = 0;
+    for t in terms.iter().rev() {
+        let line = if t.heard_as.is_empty() {
+            format!("- {}", t.word)
+        } else {
+            format!("- {} (may be heard as: {})", t.word, t.heard_as.join(", "))
+        };
+        used += line.chars().count() + 1;
+        if used > CLEANUP_CHARS {
+            break;
+        }
+        list.push(line);
+    }
+    if list.is_empty() {
         return String::new();
     }
-    let list: Vec<String> = terms
-        .iter()
-        .map(|t| {
-            if t.heard_as.is_empty() {
-                format!("- {}", t.word)
-            } else {
-                format!("- {} (may be heard as: {})", t.word, t.heard_as.join(", "))
-            }
-        })
-        .collect();
+    list.reverse();
     format!(
         "\n\nThe speaker's own names and terms. When the transcript has a word or phrase that sounds like one of these, write it exactly as spelled here. Do not add them where the speaker did not say them:\n{}",
         list.join("\n")
@@ -214,6 +252,40 @@ mod tests {
         let (word, heard) = new_term(&existing, " Ada  Lovelace ", "ada loveless, Ada  Loveless; ada lovelace").unwrap();
         assert_eq!(word, "Ada Lovelace");
         assert_eq!(heard, ["ada loveless"]);
+    }
+
+    #[test]
+    fn a_spelling_can_lead_to_one_term_only() {
+        let existing = [term("Hashtrust", &["hash trust"])];
+        assert!(new_term(&existing, "Hashtag", "Hash Trust").unwrap_err().contains("already leads to Hashtrust"));
+        assert!(new_term(&existing, "Trust", "hashtrust").unwrap_err().contains("already leads to Hashtrust"));
+        assert!(new_term(&existing, "hash trust", "").unwrap_err().contains("spelling of Hashtrust"));
+        assert!(new_term(&existing, "Hashtag", "hash tag").is_ok());
+    }
+
+    #[test]
+    fn a_match_never_ends_inside_a_word_with_combining_marks() {
+        // "कि" is क followed by a vowel sign, which is not a letter on its own.
+        let terms = [term("K", &["क"]), term("Cafe", &["cafe"])];
+        assert_eq!(apply("कि", &terms), "कि");
+        assert_eq!(apply("क।", &terms), "K।");
+        // "café" written as e plus a combining accent.
+        assert_eq!(apply("cafe\u{301} cafe", &terms), "cafe\u{301} Cafe");
+        assert_eq!(apply("“cafe”…", &terms), "“Cafe”…");
+    }
+
+    #[test]
+    fn greek_final_sigma_matches_whatever_the_case() {
+        let terms = [term("Odysseus", &["ΟΔΥΣΣΕΥΣ"])];
+        assert_eq!(apply("ο οδυσσευς ήρθε", &terms), "ο Odysseus ήρθε");
+    }
+
+    #[test]
+    fn a_large_dictionary_is_capped_for_the_cleanup_model() {
+        let many: Vec<Term> = (0..2000).map(|n| term(&format!("Term{n:04}"), &["some other spelling"])).collect();
+        let block = cleanup_block(&many);
+        assert!(block.chars().count() < CLEANUP_CHARS + 400);
+        assert!(block.ends_with("- Term1999 (may be heard as: some other spelling)") && !block.contains("Term0000"));
     }
 
     #[test]

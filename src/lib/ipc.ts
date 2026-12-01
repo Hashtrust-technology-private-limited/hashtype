@@ -215,7 +215,12 @@ export const addTerm = (word: string, heardAs: string) =>
     const heard = heardAs
       .split(/[,;]/)
       .map((h) => h.trim())
-      .filter(Boolean);
+      .filter(Boolean)
+      // Like the core: drop a spelling that is the word itself, or a repeat.
+      .filter(
+        (h, i, all) =>
+          h.toLowerCase() !== clean.toLowerCase() && all.findIndex((x) => x.toLowerCase() === h.toLowerCase()) === i,
+      );
     const t: Term = { id: id(), word: clean, heardAs: heard, createdAt: now() };
     mock.terms.push(t);
     announce("terms-changed");
