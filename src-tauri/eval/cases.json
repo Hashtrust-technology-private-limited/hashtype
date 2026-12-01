@@ -608,7 +608,21 @@
       "minLines": 2,
       "maxLines": 3,
       "list": false,
+      "todos": 0,
       "findTodos": false
+    },
+    {
+      "name": "long message on one point, no new paragraph",
+      "kind": "dictate",
+      "raw": "the deploy failed last night because the disk was full the logs had grown to forty gigabytes nobody had set up rotation on that server so they just kept growing I have cleared them and turned rotation on now",
+      "has": [
+        "disk was full",
+        "rotation"
+      ],
+      "no": [],
+      "maxLines": 1,
+      "list": false,
+      "todos": 0
     },
     {
       "name": "spoken new paragraph",
