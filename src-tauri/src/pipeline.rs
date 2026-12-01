@@ -168,6 +168,10 @@ fn enabled_learnings(app: &AppHandle) -> Vec<String> {
         .collect()
 }
 
+fn add_found(app: &AppHandle, t: &groq::FoundTodo) -> Result<crate::store::Todo, String> {
+    commands::create_todo(app, &t.text, Some(t.quadrant()), t.due.as_deref(), t.repeat.as_deref())
+}
+
 /// Returns the short message the pill shows when it is done.
 async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<String, String> {
     let pipeline = app.state::<Pipeline>();
@@ -182,13 +186,14 @@ async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<Stri
         return Err("Nothing heard.".into());
     }
     let model = &settings.cleanup_model;
+    let today = groq::today_line(crate::store::local_now());
 
     let message = match mode {
         Action::Dictate => {
             // If cleanup fails or is slow, type the exact words rather than nothing.
             let cleaned = if settings.clean_up_text {
                 let rules = enabled_learnings(app);
-                groq::clean(client, &key, model, &raw, &rules, settings.find_todos)
+                groq::clean(client, &key, model, &raw, &rules, settings.find_todos, &today)
                     .await
                     .ok()
             } else {
@@ -202,7 +207,7 @@ async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<Stri
             let outcome = paste::paste(app, text).await?;
             let mut added = 0;
             for t in &todos {
-                if commands::create_todo(app, &t.text, Some(t.quadrant())).is_ok() {
+                if add_found(app, t).is_ok() {
                     added += 1;
                 }
             }
@@ -222,15 +227,15 @@ async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<Stri
         }
         Action::Todo => {
             // If sorting fails, save the words as said, in Schedule.
-            let found = groq::todos_from_speech(client, &key, model, &raw)
+            let found = groq::todos_from_speech(client, &key, model, &raw, &today)
                 .await
                 .unwrap_or_default();
             let mut texts = Vec::new();
             if found.is_empty() {
-                texts.push(commands::create_todo(app, &raw, None)?.text);
+                texts.push(commands::create_todo(app, &raw, None, None, None)?.text);
             } else {
                 for t in &found {
-                    texts.push(commands::create_todo(app, &t.text, Some(t.quadrant()))?.text);
+                    texts.push(add_found(app, t)?.text);
                 }
             }
             state.add_history("todo", &raw, &texts.join("\n"));

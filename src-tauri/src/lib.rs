@@ -12,6 +12,8 @@ mod hotkey;
 mod hotkey_mac;
 mod paste;
 mod pipeline;
+mod reminders;
+mod schedule;
 mod secrets;
 mod shortcuts;
 mod sound;
@@ -28,6 +30,7 @@ pub fn run() {
                 .with_handler(shortcuts::handle)
                 .build(),
         )
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let handle = app.handle();
             let state = store::AppState::load(handle);
@@ -41,6 +44,7 @@ pub fn run() {
                 handle.clone(),
                 handle.state::<shortcuts::Registered>().single_key.clone(),
             );
+            reminders::start(handle.clone());
             // Show a window on launch so it is clear the app has started. It carries on
             // in the menu bar or tray after the window is closed.
             windows::show_settings(handle);
@@ -60,6 +64,7 @@ pub fn run() {
             commands::add_todo,
             commands::update_todo,
             commands::delete_todo,
+            commands::skip_todo,
             commands::list_learnings,
             commands::add_learning,
             commands::update_learning,

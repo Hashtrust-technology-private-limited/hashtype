@@ -28,7 +28,8 @@ Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MI
 | History of what was said, kept for 30 days on this computer | Works |
 | Local mode (no internet) | Not built yet |
 | Sounds for start, stop, typed, saved and errors, in three sets (soft, wood, glass) | Built, in testing |
-| Reminders and recurring todos | Not built yet |
+| Due dates, repeating todos, reminders, snooze and a morning summary | Built, in testing |
+| Search and export of todos, Do Not Disturb for sounds | Not built yet |
 
 ## Shortcuts
 
@@ -63,7 +64,7 @@ Your audio and text go from your computer straight to Groq. There is no Hashtrus
 2. Core loop on macOS with cloud speech-to-text and cleanup (this stage)
 3. Cleanup quality test set
 4. Local mode
-5. Reminders, recurring todos and polish (learnings, voice todos and sounds are built)
+5. Polish: todo search and export, Do Not Disturb (learnings, voice todos, sounds, reminders and repeating todos are built)
 6. macOS public release
 7. Windows
 8. Linux
@@ -93,6 +94,8 @@ src-tauri/src/       Rust core (Tauri 2)
   audio.rs           Microphone recording, resampled to 16 kHz mono
   groq.rs            Groq speech-to-text and cleanup prompts
   paste.rs           Typing the result at the cursor through the clipboard
+  schedule.rs        Due dates, repeat rules and when to remind (plain date arithmetic)
+  reminders.rs       Sends reminders and the morning summary as system notifications
   sound.rs           Plays the built-in sounds
   secrets.rs         The API key in the system keychain
   store.rs           Settings, todos, learnings and history as JSON files in the config folder
@@ -105,6 +108,17 @@ src-tauri/src/       Rust core (Tauri 2)
 ```
 
 Your settings, todos, learnings and history stay on your computer, in the app's config folder (`ai.hashtrust.hashtype`).
+
+## Reminders and repeating todos
+
+Say "remind me to call the bank tomorrow at four" or "every Monday, send the weekly report" with the todo shortcut, or right-click a todo to set its date, repeat or snooze.
+
+- A todo with a time sends a notification then. A todo with only a date is counted in the morning summary, or gets its own notification at the time set in Settings when the summary is off. Todos with a time are counted in the summary too.
+- Ticking a repeating todo opens its next round. Daily, weekdays, weekly, monthly and every N days are understood.
+- A todo past its date shows an orange Overdue tag and stays where it is.
+- A reminder missed while the computer was off still arrives later the same day.
+
+A reminder has Done, Later today and Tomorrow buttons (on macOS they sit under the notification's Options button), and clicking it opens the todo panel. Whether notifications show at all is controlled by your system's notification settings.
 
 ## Sounds
 

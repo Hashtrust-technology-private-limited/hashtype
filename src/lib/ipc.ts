@@ -55,10 +55,27 @@ const mock = {
     cleanupModel: "openai/gpt-oss-20b",
     reminderTime: "09:00",
     morningSummary: true,
+    reminderSound: true,
   } as Settings,
   todos: [
-    { id: id(), text: "Send proposal to the freight client", quadrant: 1, done: false, createdAt: now() },
-    { id: id(), text: "Send the weekly report", quadrant: 2, done: false, createdAt: now() },
+    { id: id(), text: "Call the bank about the GST refund", quadrant: 1, done: false, due: "2026-01-05", createdAt: now() },
+    {
+      id: id(),
+      text: "Send proposal to the freight client",
+      quadrant: 1,
+      done: false,
+      due: `${new Date().toLocaleDateString("en-CA")}T23:30`,
+      createdAt: now(),
+    },
+    {
+      id: id(),
+      text: "Send the weekly report",
+      quadrant: 2,
+      done: false,
+      due: "2099-01-05",
+      repeat: "weekly:mon",
+      createdAt: now(),
+    },
     { id: id(), text: "Reply to vendor emails", quadrant: 3, done: false, createdAt: now() },
     { id: id(), text: "Try the new terminal theme", quadrant: 4, done: false, createdAt: now() },
   ] as Todo[],
@@ -99,9 +116,9 @@ export const shortcutProblems = () => call<string[]>("shortcut_problems", {}, ()
 
 export const listTodos = () => call("list_todos", {}, () => structuredClone(mock.todos));
 
-export const addTodo = (text: string, quadrant?: Quadrant) =>
-  call<Todo>("add_todo", { text, quadrant }, () => {
-    const todo: Todo = { id: id(), text: text.trim(), quadrant: quadrant ?? 2, done: false, createdAt: now() };
+export const addTodo = (text: string, quadrant?: Quadrant, due?: string | null, repeat?: string | null) =>
+  call<Todo>("add_todo", { text, quadrant, due, repeat }, () => {
+    const todo: Todo = { id: id(), text: text.trim(), quadrant: quadrant ?? 2, done: false, due, repeat, createdAt: now() };
     mock.todos.push(todo);
     announce("todos-changed");
     return todo;
@@ -113,6 +130,20 @@ export const updateTodo = (todoId: string, patch: TodoPatch) =>
   call<void>("update_todo", { id: todoId, patch }, () => {
     const t = mock.todos.find((x) => x.id === todoId);
     if (t) Object.assign(t, patch);
+    announce("todos-changed");
+  });
+
+/** Skips this round of a repeating todo: it moves to its next date. */
+export const skipTodo = (todoId: string) =>
+  call<void>("skip_todo", { id: todoId }, () => {
+    // Sample data only: a rough next date. The real rules are in the core's schedule.rs.
+    const t = mock.todos.find((x) => x.id === todoId);
+    if (t?.due && t.repeat) {
+      const days = t.repeat.startsWith("weekly") ? 7 : t.repeat.startsWith("monthly") ? 30 : 1;
+      const d = new Date(`${t.due.slice(0, 10)}T12:00`);
+      d.setDate(d.getDate() + days);
+      t.due = d.toLocaleDateString("en-CA") + t.due.slice(10);
+    }
     announce("todos-changed");
   });
 

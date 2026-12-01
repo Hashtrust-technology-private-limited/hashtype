@@ -85,3 +85,18 @@ body.ht-pillwin{background:transparent}
 .pill .wave i:nth-child(5){animation-delay:.48s}
 @keyframes ht-wave{0%,100%{height:6px}50%{height:18px}}
 @media (prefers-reduced-motion:reduce){.pill .wave i{animation:none;height:10px}}
+
+/* todo dates and the right-click menu (from the approved app design) */
+.ht-todo .tag{flex:none;margin-top:1px;font-size:11.5px;padding:4px 6px}
+.ht-todo .ht-edit{flex:1;min-width:0;height:28px;padding:0 8px;font-size:13.5px}
+.ht-shade{position:fixed;inset:0}
+.ht-menu{position:fixed;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:6px;font-size:13.5px;background:var(--card)}
+.ht-menu button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;padding:7px 10px;border:0;border-radius:6px;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.ht-menu button:hover,.ht-menu button:focus-visible{background:var(--mint);outline:0}
+.ht-menu button.on{background:var(--mid);color:var(--y)}
+.ht-menu hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+.ht-menu .key{height:22px;min-width:22px;padding:0 6px}
+.ht-menu small{color:var(--muted);font-size:12px}
+.ht-menu p{font:600 12.5px/1.4 var(--fb);color:var(--muted);padding:6px 10px}
+.ht-when{display:grid;grid-template-columns:1fr 92px;gap:6px;padding:6px 10px}
+.ht-when .field{min-width:0;height:32px;padding:0 8px;font-size:13px}

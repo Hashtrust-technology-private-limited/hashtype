@@ -23,8 +23,6 @@ pub enum Sound {
     Learning,
     Ticked,
     Error,
-    /// Not played yet. It arrives with todo reminders.
-    #[allow(dead_code)]
     Reminder,
 }
 
@@ -164,6 +162,14 @@ pub fn play_start_and_wait(app: &AppHandle) {
     let (on, set, volume) = sound_settings(app);
     if on {
         play_and_wait(&set, Sound::Start, volume, Duration::from_millis(30));
+    }
+}
+
+/// The reminder chime has its own switch as well as the main one.
+pub fn play_reminder(app: &AppHandle) {
+    let chime = app.state::<AppState>().data.lock().unwrap().settings.reminder_sound;
+    if chime {
+        play(app, Sound::Reminder);
     }
 }
 

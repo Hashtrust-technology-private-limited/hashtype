@@ -234,7 +234,7 @@ function General({ settings, save }: PageProps) {
       )}
 
       <p className="ht-group">Todo reminders</p>
-      <Row title="Remind me on the due date at">
+      <Row title="Remind me on the due date at" hint="For todos with a date but no time">
         <input
           className="field"
           type="time"
@@ -243,8 +243,16 @@ function General({ settings, save }: PageProps) {
           onChange={(e) => e.target.value && save({ ...settings, reminderTime: e.target.value })}
         />
       </Row>
-      <Row title="Morning summary" hint="One notification with today and overdue">
+      <Row title="Morning summary" hint="One notification with today and overdue. Todos with a date but no time are not reminded one by one">
         <Switch on={settings.morningSummary} label="Morning summary" onChange={(v) => save({ ...settings, morningSummary: v })} />
+      </Row>
+      <Row title="Reminder chime" hint={settings.sounds ? "A gentle chime with each reminder" : "Sounds are switched off above"}>
+        <span className="ht-acts">
+          <button className="ht-link" onClick={() => void ipc.playSound("reminder")}>
+            Play
+          </button>
+          <Switch on={settings.reminderSound} label="Reminder chime" onChange={(v) => save({ ...settings, reminderSound: v })} />
+        </span>
       </Row>
     </>
   );
