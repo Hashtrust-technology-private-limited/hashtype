@@ -19,6 +19,28 @@ const DOUBLE_TAP_GAP: Duration = Duration::from_millis(450);
 /// with it (for example Option+E), not dictating.
 const TYPING_WINDOW: Duration = Duration::from_millis(600);
 
+/// How long to wait after the talk key goes down before opening the microphone. In that
+/// time Q (open todos), T or L can arrive, or the key can be let go again, so a quick
+/// press for the todo panel never starts listening or plays the start sound.
+pub const START_GRACE: Duration = Duration::from_millis(120);
+
+/// What to do with a `Start`, given the command that followed it within `START_GRACE`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartDecision {
+    /// Open the microphone in this mode, then carry on with the follow-up command if any.
+    Listen(Action),
+    /// Never start. The follow-up was a cancel.
+    Skip,
+}
+
+pub fn decide_start(next: Option<Command>) -> StartDecision {
+    match next {
+        Some(Command::Cancel) => StartDecision::Skip,
+        Some(Command::Switch(mode)) => StartDecision::Listen(mode),
+        _ => StartDecision::Listen(Action::Dictate),
+    }
+}
+
 /// A modifier key that can be used alone as the talk key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trigger {
@@ -224,6 +246,17 @@ mod tests {
         assert_eq!(parse("Alt+Shift+D"), None);
         assert_eq!(parse("RightOption+F1"), None);
         assert_eq!(parse("RightOption+T+L"), None);
+    }
+
+    #[test]
+    fn a_start_waits_to_see_what_follows() {
+        assert_eq!(decide_start(None), StartDecision::Listen(Action::Dictate));
+        assert_eq!(decide_start(Some(Command::Cancel)), StartDecision::Skip);
+        assert_eq!(
+            decide_start(Some(Command::Switch(Action::Todo))),
+            StartDecision::Listen(Action::Todo)
+        );
+        assert_eq!(decide_start(Some(Command::Finish)), StartDecision::Listen(Action::Dictate));
     }
 
     #[test]

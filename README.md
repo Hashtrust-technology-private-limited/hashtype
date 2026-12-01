@@ -43,7 +43,7 @@ On macOS, the talk key is **Right Option**:
 | Tap Right Option twice | Keep listening hands-free; press it again to finish |
 | Esc while listening | Cancel |
 
-On Windows and Linux the shortcuts are `Alt+Shift+D`, `Alt+Shift+T`, `Alt+Shift+L` and `Alt+Shift+Q` for now; Right Ctrl as a single talk key is planned. All shortcuts can be changed in Settings.
+On Windows and Linux the shortcuts are `Alt+Shift+D`, `Alt+Shift+T`, `Alt+Shift+L` and `Alt+Shift+Q` for now; Right Ctrl as a single talk key is planned. All shortcuts can be changed in Settings. On macOS the letters T, L and Q are matched by their position on a US keyboard, so on other layouts press the key in that position.
 
 ## Set up cloud dictation
 
@@ -63,7 +63,7 @@ Your audio and text go from your computer straight to Groq. There is no Hashtrus
 2. Core loop on macOS with cloud speech-to-text and cleanup (this stage)
 3. Cleanup quality test set
 4. Local mode
-5. Learnings, voice todos, reminders, sounds and polish
+5. Reminders, recurring todos and polish (learnings, voice todos and sounds are built)
 6. macOS public release
 7. Windows
 8. Linux

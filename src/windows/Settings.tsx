@@ -34,7 +34,7 @@ export function Settings() {
 
   const save = useCallback((next: SettingsData) => {
     setSettings(next);
-    void ipc.setSettings(next);
+    return ipc.setSettings(next);
   }, []);
 
   // Whether a Groq key is saved. Dictation in cloud mode cannot work without one.
@@ -126,7 +126,7 @@ export function Settings() {
   );
 }
 
-type PageProps = { settings: SettingsData; save: (s: SettingsData) => void };
+type PageProps = { settings: SettingsData; save: (s: SettingsData) => Promise<void> };
 
 const SHORTCUT_ROWS: { key: keyof Shortcuts; title: string; hint: string }[] = [
   { key: "dictate", title: "Dictate", hint: "Hold to talk. Types clean text at your cursor" },
@@ -170,7 +170,8 @@ function General({ settings, save }: PageProps) {
       ))}
       <p className="ht-note">
         Type a combination such as Alt+Shift+D. On a Mac you can also use one key alone: RightOption,
-        RightControl, RightCommand or RightShift to dictate, and that key plus a letter for the others. Tap
+        RightControl, RightCommand or RightShift to dictate, and that key plus a letter for the others (the
+        letter's position on a US keyboard). Tap
         it twice to keep listening hands-free, and press it again to finish. Esc cancels.
       </p>
       {problems.length > 0 && (
@@ -201,7 +202,7 @@ function General({ settings, save }: PageProps) {
                 aria-label="Sound set"
                 onChange={(e) => {
                   const soundSet = e.target.value as SettingsData["soundSet"];
-                  save({ ...settings, soundSet });
+                  void save({ ...settings, soundSet });
                   void ipc.playSound("todo", soundSet);
                 }}
               >
@@ -220,10 +221,8 @@ function General({ settings, save }: PageProps) {
               value={String(settings.soundVolume)}
               aria-label="Sound volume"
               onChange={(e) => {
-                const next = { ...settings, soundVolume: Number(e.target.value) };
-                save(next);
-                // Let the new volume be saved before it is used for the preview.
-                window.setTimeout(() => void ipc.playSound("todo"), 150);
+                // The preview uses the saved volume, so wait for the save to finish.
+                void save({ ...settings, soundVolume: Number(e.target.value) }).then(() => ipc.playSound("todo"));
               }}
             >
               <option value="0.3">Quiet</option>

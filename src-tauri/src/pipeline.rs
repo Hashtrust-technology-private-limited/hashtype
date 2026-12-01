@@ -79,12 +79,9 @@ pub fn press(app: &AppHandle, mode: Action) {
         explain_in_settings(app, "missing-key");
         return pill(app, mode, "error", "Add your Groq API key to start.");
     }
-    // The start sound plays first and the microphone opens after it, so the sound
-    // does not end up in the recording.
-    if settings.sounds {
-        sound::play(app, Sound::Start);
-        std::thread::sleep(Sound::START_LENGTH);
-    }
+    // The start sound plays to the end first and only then does the microphone open,
+    // so the sound does not end up in the recording.
+    sound::play_start_and_wait(app);
     match pipeline.recorder.start() {
         Ok(()) => {
             *active = Some(mode);
@@ -209,7 +206,11 @@ async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<Stri
                     added += 1;
                 }
             }
-            sound::play(app, if added > 0 { Sound::Todo } else { Sound::Typed });
+            if added > 0 {
+                sound::play(app, Sound::Todo);
+            } else if matches!(outcome, paste::Outcome::Typed) {
+                sound::play(app, Sound::Typed);
+            }
             match (outcome, added) {
                 (paste::Outcome::CopiedOnly, _) => {
                     "Copied, press Cmd+V to paste. To type for you, Hashtype needs Accessibility: remove it from that list, add it again, then restart Hashtype.".to_string()

@@ -42,9 +42,6 @@ impl Sound {
             _ => return None,
         })
     }
-
-    /// How long the start sound lasts, so the microphone can open after it.
-    pub const START_LENGTH: Duration = Duration::from_millis(70);
 }
 
 macro_rules! set {
@@ -84,72 +81,95 @@ fn decode(bytes: &[u8]) -> Option<(Vec<f32>, u32)> {
     Some((samples, rate))
 }
 
-/// Plays through the default output on a short-lived thread and returns at once.
-/// The system volume applies on top of `volume` (0 to 1). Failures are silent: a missing
-/// sound must never get in the way of dictation.
-pub fn play_now(set: &str, sound: Sound, volume: f32) {
+/// Plays through the default output and returns once the whole sound has been handed
+/// to the device, plus `tail` for it to leave the speaker. Gives up quietly if there is
+/// no output device or it stalls: a missing sound must never get in the way of dictation.
+fn play_and_wait(set: &str, sound: Sound, volume: f32, tail: Duration) {
     let Some((samples, rate)) = decode(wav(set, sound)) else {
         return;
     };
     let volume = volume.clamp(0.0, 1.0);
-    thread::spawn(move || {
-        let Some(device) = cpal::default_host().default_output_device() else {
-            return;
-        };
-        let Ok(config) = device.default_output_config() else {
-            return;
-        };
-        let channels = config.channels() as usize;
-        let samples = crate::audio::resample(&samples, rate, config.sample_rate() as u32);
-        let seconds = samples.len() as f32 / config.sample_rate() as f32;
-        let source = Arc::new(Mutex::new((samples, 0usize)));
+    let Some(device) = cpal::default_host().default_output_device() else {
+        return;
+    };
+    let Ok(config) = device.default_output_config() else {
+        return;
+    };
+    let channels = config.channels() as usize;
+    let samples = crate::audio::resample(&samples, rate, config.sample_rate() as u32);
+    let total = samples.len();
+    let seconds = total as f32 / config.sample_rate() as f32;
+    let source = Arc::new(Mutex::new((samples, 0usize)));
 
-        macro_rules! stream {
-            ($t:ty, $convert:expr) => {{
-                let source = source.clone();
-                device.build_output_stream(
-                    config.into(),
-                    move |out: &mut [$t], _: &_| {
-                        let mut guard = source.lock().unwrap();
-                        let (samples, position) = &mut *guard;
-                        for frame in out.chunks_mut(channels) {
-                            let s = samples.get(*position).copied().unwrap_or(0.0) * volume;
-                            *position += 1;
-                            frame.fill($convert(s));
-                        }
-                    },
-                    |_| {},
-                    None,
-                )
-            }};
-        }
-        let stream = match config.sample_format() {
-            SampleFormat::F32 => stream!(f32, |s: f32| s),
-            SampleFormat::I16 => stream!(i16, |s: f32| (s * i16::MAX as f32) as i16),
-            SampleFormat::U16 => stream!(u16, |s: f32| ((s + 1.0) * 32767.5) as u16),
-            _ => return,
-        };
-        let Ok(stream) = stream else {
-            return;
-        };
-        if stream.play().is_ok() {
-            // Keep the stream alive until the sound has finished, plus a little slack.
-            thread::sleep(Duration::from_secs_f32(seconds + 0.15));
-        }
-    });
+    macro_rules! stream {
+        ($t:ty, $convert:expr) => {{
+            let source = source.clone();
+            device.build_output_stream(
+                config.into(),
+                move |out: &mut [$t], _: &_| {
+                    let mut guard = source.lock().unwrap();
+                    let (samples, position) = &mut *guard;
+                    for frame in out.chunks_mut(channels) {
+                        let s = samples.get(*position).copied().unwrap_or(0.0) * volume;
+                        *position += 1;
+                        frame.fill($convert(s));
+                    }
+                },
+                |_| {},
+                None,
+            )
+        }};
+    }
+    let stream = match config.sample_format() {
+        SampleFormat::F32 => stream!(f32, |s: f32| s),
+        SampleFormat::I16 => stream!(i16, |s: f32| (s * i16::MAX as f32) as i16),
+        SampleFormat::U16 => stream!(u16, |s: f32| ((s + 1.0) * 32767.5) as u16),
+        _ => return,
+    };
+    let Ok(stream) = stream else {
+        return;
+    };
+    if stream.play().is_err() {
+        return;
+    }
+    // Wait until the device has taken every sample. Starting an output stream takes an
+    // unknown moment, so the sound's own length is not a safe wait.
+    let give_up = std::time::Instant::now() + Duration::from_secs_f32(seconds + 0.5);
+    while source.lock().unwrap().1 < total && std::time::Instant::now() < give_up {
+        thread::sleep(Duration::from_millis(5));
+    }
+    thread::sleep(tail);
+}
+
+/// Plays on a short-lived thread and returns at once. The system volume applies on top
+/// of `volume` (0 to 1).
+pub fn play_now(set: &str, sound: Sound, volume: f32) {
+    let set = set.to_string();
+    thread::spawn(move || play_and_wait(&set, sound, volume, Duration::from_millis(150)));
+}
+
+fn sound_settings(app: &AppHandle) -> (bool, String, f32) {
+    let state = app.state::<AppState>();
+    let data = state.data.lock().unwrap();
+    (
+        data.settings.sounds,
+        data.settings.sound_set.clone(),
+        data.settings.sound_volume,
+    )
+}
+
+/// Plays the start sound and returns only when it has finished, so the microphone can
+/// open afterwards and not record it. Does nothing when sounds are off.
+pub fn play_start_and_wait(app: &AppHandle) {
+    let (on, set, volume) = sound_settings(app);
+    if on {
+        play_and_wait(&set, Sound::Start, volume, Duration::from_millis(30));
+    }
 }
 
 /// Plays a sound if sounds are switched on in settings.
 pub fn play(app: &AppHandle, sound: Sound) {
-    let state = app.state::<AppState>();
-    let (on, set, volume) = {
-        let data = state.data.lock().unwrap();
-        (
-            data.settings.sounds,
-            data.settings.sound_set.clone(),
-            data.settings.sound_volume,
-        )
-    };
+    let (on, set, volume) = sound_settings(app);
     if on {
         play_now(&set, sound, volume);
     }
@@ -176,8 +196,10 @@ mod tests {
     }
 
     #[test]
-    fn the_start_sound_fits_the_wait_before_the_microphone_opens() {
-        let (samples, rate) = decode(wav("soft", Sound::Start)).unwrap();
-        assert!(Duration::from_secs_f32(samples.len() as f32 / rate as f32) <= Sound::START_LENGTH);
+    fn the_start_sound_is_short_enough_to_wait_for() {
+        for set in SETS {
+            let (samples, rate) = decode(wav(set, Sound::Start)).unwrap();
+            assert!(samples.len() as f32 / rate as f32 <= 0.08, "{set} start sound is too long");
+        }
     }
 }

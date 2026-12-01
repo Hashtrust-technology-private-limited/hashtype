@@ -2,7 +2,7 @@
 //! macOS allows only for apps switched on under Privacy & Security > Accessibility.
 
 use crate::{
-    hotkey::{Command, Config, Input, Machine, Trigger},
+    hotkey::{decide_start, Command, Config, Input, Machine, StartDecision, Trigger, START_GRACE},
     paste::mac::may_press_keys,
     pipeline,
     shortcuts::Action,
@@ -54,7 +54,10 @@ fn trigger_flag(t: Trigger) -> CGEventFlags {
     }
 }
 
-/// The letter on a key, by its position on a US keyboard.
+/// The letter on a key, by its position on a US keyboard. Shortcut letters are matched
+/// by position on purpose: it needs no keyboard-layout lookup inside the event tap, and
+/// it is the same convention most global shortcuts use. On other layouts the key in the
+/// US position of that letter is the one to press.
 fn letter(keycode: i64) -> Option<char> {
     Some(match keycode {
         0 => 'A', 1 => 'S', 2 => 'D', 3 => 'F', 4 => 'H', 5 => 'G', 6 => 'Z', 7 => 'X',
@@ -70,6 +73,8 @@ pub type SharedConfig = Arc<Mutex<Option<Config>>>;
 
 struct Watcher {
     config: SharedConfig,
+    /// The setup the current press started under, to notice when settings change.
+    seen: Option<Config>,
     machine: Machine,
     trigger_down: bool,
     /// Keys whose press was hidden from other apps, so their release is hidden too.
@@ -79,7 +84,17 @@ struct Watcher {
 
 impl Watcher {
     fn handle(&mut self, kind: CGEventType, keycode: i64, flags: CGEventFlags, repeat: bool) -> bool {
-        let Some(config) = *self.config.lock().unwrap() else {
+        let current = *self.config.lock().unwrap();
+        if current != self.seen {
+            // Shortcuts were changed in settings. Drop any press in progress, so a
+            // release that no longer matches cannot leave Hashtype listening for ever.
+            self.seen = current;
+            self.machine = Machine::new();
+            self.trigger_down = false;
+            self.hidden.clear();
+            let _ = self.commands.send(Command::Cancel);
+        }
+        let Some(config) = current else {
             return false;
         };
         let input = match kind {
@@ -116,13 +131,31 @@ pub fn start(app: AppHandle, config: SharedConfig) {
     // switches off a tap whose callback is slow.
     let (tx, rx) = channel::<Command>();
     thread::spawn(move || {
-        for command in rx {
-            match command {
-                Command::Start => pipeline::press(&app, Action::Dictate),
-                Command::Switch(mode) => pipeline::switch_mode(&app, mode),
-                Command::Finish => pipeline::finish(&app),
-                Command::Cancel => pipeline::cancel(&app),
-                Command::OpenTodos => windows::toggle_todos(&app),
+        let run = |command: Command| match command {
+            Command::Start => pipeline::press(&app, Action::Dictate),
+            Command::Switch(mode) => pipeline::switch_mode(&app, mode),
+            Command::Finish => pipeline::finish(&app),
+            Command::Cancel => pipeline::cancel(&app),
+            Command::OpenTodos => windows::toggle_todos(&app),
+        };
+        while let Ok(command) = rx.recv() {
+            if command != Command::Start {
+                run(command);
+                continue;
+            }
+            // Wait a moment to see whether this press is Q for the todo panel, T or L,
+            // or just a tap, before opening the microphone.
+            let next = rx.recv_timeout(START_GRACE).ok();
+            match decide_start(next) {
+                StartDecision::Skip => {}
+                StartDecision::Listen(mode) => {
+                    pipeline::press(&app, mode);
+                    if let Some(next) = next {
+                        if !matches!(next, Command::Switch(_)) {
+                            run(next);
+                        }
+                    }
+                }
             }
         }
     });
@@ -132,6 +165,7 @@ pub fn start(app: AppHandle, config: SharedConfig) {
             thread::sleep(Duration::from_secs(2));
         }
         let watcher = Mutex::new(Watcher {
+            seen: *config.lock().unwrap(),
             config,
             machine: Machine::new(),
             trigger_down: false,

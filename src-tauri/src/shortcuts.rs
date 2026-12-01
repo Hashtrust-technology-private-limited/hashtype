@@ -51,12 +51,21 @@ fn single_key_config(keys: &crate::store::Shortcuts) -> (Option<Config>, Vec<Str
         }
         None => None, // an ordinary combination, registered separately
     };
-    let config = Config {
+    let mut config = Config {
         trigger: dictate.trigger,
         todo: letter_for(&keys.todo),
         learning: letter_for(&keys.learning),
         open_todos: letter_for(&keys.open_todos),
     };
+    // Two actions cannot share a letter. The first keeps it and the other is reported.
+    if config.learning.is_some() && config.learning == config.todo {
+        problems.push(format!("{}: already used for adding a todo", keys.learning));
+        config.learning = None;
+    }
+    if config.open_todos.is_some() && (config.open_todos == config.todo || config.open_todos == config.learning) {
+        problems.push(format!("{}: already used by another shortcut", keys.open_todos));
+        config.open_todos = None;
+    }
     (Some(config), problems)
 }
 
@@ -84,6 +93,12 @@ pub fn register_all(app: &AppHandle) {
         if hotkey::parse(combo).is_some() {
             if !cfg!(target_os = "macos") {
                 problems.push(format!("{combo}: single-key shortcuts work on macOS only for now"));
+            } else if single_key.is_none() && !problems.iter().any(|p| p.starts_with(combo.as_str())) {
+                // For example dictate was changed to a combination, which leaves
+                // "RightOption+T" with no talk key to hang off.
+                problems.push(format!(
+                    "{combo}: needs dictate to be the same key alone, for example RightOption"
+                ));
             }
             continue;
         }
@@ -147,6 +162,19 @@ mod tests {
     #[test]
     fn combinations_do_not_use_the_single_key_watcher() {
         assert_eq!(single_key_config(&Shortcuts::combos()), (None, vec![]));
+    }
+
+    #[test]
+    fn two_actions_cannot_share_a_letter() {
+        let mut keys = Shortcuts::right_option();
+        keys.learning = "RightOption+T".into();
+        keys.open_todos = "RightOption+T".into();
+        let (config, problems) = single_key_config(&keys);
+        let config = config.unwrap();
+        assert_eq!(config.todo, Some('T'));
+        assert_eq!(config.learning, None);
+        assert_eq!(config.open_todos, None);
+        assert_eq!(problems.len(), 2);
     }
 
     #[test]
