@@ -37,11 +37,24 @@ pub fn crash_log() -> std::path::PathBuf {
     std::env::temp_dir().join("hashtype-crash.log")
 }
 
+/// Writes the crash log as a new file. The temporary folder can be shared with other
+/// users, so a file or link already at that path is removed first and never written
+/// through: `create_new` refuses to open anything that is already there.
+fn write_crash_log(text: &str) {
+    use std::io::Write;
+    let path = crash_log();
+    let _ = std::fs::remove_file(&path);
+    let file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path);
+    if let Ok(mut file) = file {
+        let _ = file.write_all(text.as_bytes());
+    }
+}
+
 pub fn run() {
     let earlier = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let trace = std::backtrace::Backtrace::force_capture();
-        let _ = std::fs::write(crash_log(), format!("{info}\n\n{trace}\n"));
+        write_crash_log(&format!("{info}\n\n{trace}\n"));
         earlier(info);
     }));
     let builder = tauri::Builder::default();
