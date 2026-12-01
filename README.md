@@ -4,7 +4,7 @@ Open-source voice dictation for macOS, Windows and Linux. Hold a key, speak, and
 
 Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MIT license.
 
-> **Status: early build.** Cloud dictation is built and is being tested on macOS first. Local mode is not built yet. See the roadmap below.
+> **Status: early build.** Cloud dictation is built and is being tested on macOS first. Local dictation is built and has passed a test with the real speech model on Linux; testing on macOS has just started. See the roadmap below.
 
 ## What it does
 
@@ -12,7 +12,7 @@ Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MI
 - **Clean up what you said.** Filler words, false starts and corrections are removed, and punctuation is added.
 - **Voice todos.** A second shortcut saves a todo. Todos sit in four quadrants (Do, Schedule, Delegate, Limit) and open from the menu bar or tray. Hashtype also adds a todo when you commit to something while dictating.
 - **Learnings.** A third shortcut teaches a style rule, such as "never use exclamation marks", that Hashtype follows from then on.
-- **Cloud or local.** Cloud uses Groq with your own API key. Local will use Parakeet or Whisper (whisper.cpp) on your machine, so nothing leaves it.
+- **Cloud or local.** Cloud uses Groq with your own API key. Local runs NVIDIA's Parakeet v3 speech model on your computer, so your voice never leaves it. Cleanup in local mode is optional and goes to the address you choose: Ollama on your computer by default, which keeps the text there too.
 
 ## What works today
 
@@ -26,7 +26,7 @@ Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MI
 | Voice learnings, applied during cleanup | Built, in testing |
 | Todo panel: add, tick, delete with undo, drag or press 1 to 4 to move between quadrants | Works |
 | History of what was said, kept for 30 days on this computer | Works |
-| Local mode (no internet) | Not built yet |
+| Local mode: Parakeet v3 on this computer, cleanup through Ollama or any compatible server | Built, in testing |
 | Sounds for start, stop, typed, saved and errors, in three sets (soft, wood, glass) | Built, in testing |
 | Due dates, repeating todos, reminders, snooze and a morning summary | Built, in testing |
 | Todo search (open and done), and export of todos and learnings to Markdown or CSV | Built, in testing |
@@ -59,12 +59,20 @@ If you build Hashtype yourself, macOS treats every unsigned rebuild as a new app
 
 Your audio and text go from your computer straight to Groq. There is no Hashtrust server in between.
 
+## Set up local dictation
+
+1. Open Settings, go to AI models and choose **Local**.
+2. Press **Download** next to Speech model. The model is NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), about 670 MB, fetched once from a pinned revision on Hugging Face and checked against known checksums. A stopped download carries on where it left off.
+3. Hold the dictate shortcut, speak, and let go. Speech never leaves your computer.
+
+Parakeet v3 understands English and 24 other European languages. Without a cleanup model, your words are typed as the speech model heard them. To remove filler words and find todos locally too, install [Ollama](https://ollama.com), run `ollama pull gemma3:4b` (or any model you like), then pick it under Cleanup model. Any server with an OpenAI-compatible API, such as LM Studio, works if you change the address. Your dictated text, todos and learnings are sent to that address for cleanup, so keep it on your own computer if the text should not leave it; Settings warns when it is not.
+
 ## Roadmap
 
 1. Skeleton (done)
 2. Core loop on macOS with cloud speech-to-text and cleanup (this stage)
 3. Cleanup quality test set
-4. Local mode
+4. Local mode (built, in testing)
 5. Polish: Do Not Disturb, a dictionary of names and terms (learnings, voice todos, sounds, reminders, repeating todos, search and export are built)
 6. macOS public release
 7. Windows
@@ -72,7 +80,7 @@ Your audio and text go from your computer straight to Groq. There is no Hashtrus
 
 ## Develop
 
-You need [Rust](https://rustup.rs), [Node.js 22](https://nodejs.org) and [pnpm](https://pnpm.io). On Linux, also install the [Tauri system libraries](https://tauri.app/start/prerequisites/#linux).
+You need [Rust](https://rustup.rs), [Node.js 22](https://nodejs.org) and [pnpm](https://pnpm.io). On Linux, also install the [Tauri system libraries](https://tauri.app/start/prerequisites/#linux). Linux builds need glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39), because the speech engine for local mode links a prebuilt ONNX Runtime.
 
 ```sh
 pnpm install

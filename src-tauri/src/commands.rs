@@ -19,13 +19,24 @@ pub fn get_settings(state: State<AppState>) -> Settings {
 
 #[tauri::command]
 pub fn set_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> Res<()> {
-    let keys_changed = {
+    let (keys_changed, mode_changed) = {
         let mut data = state.data.lock().unwrap();
-        let changed = data.settings.shortcuts != settings.shortcuts;
+        let changed = (
+            data.settings.shortcuts != settings.shortcuts,
+            data.settings.mode != settings.mode,
+        );
         data.settings = settings.clone();
         changed
     };
     state.save_settings(&settings)?;
+    if mode_changed {
+        // The speech model takes a lot of memory: hold it only while local mode is on.
+        if settings.mode == "local" {
+            crate::local::warm(&app);
+        } else {
+            crate::local::unload(&app);
+        }
+    }
     if keys_changed {
         shortcuts::register_all(&app);
     }
@@ -407,6 +418,34 @@ pub fn set_api_key(pipeline: State<Pipeline>, key: String) -> Res<()> {
 #[tauri::command]
 pub fn delete_api_key(pipeline: State<Pipeline>) -> Res<()> {
     pipeline.keys.delete()
+}
+
+// ---- local mode ----
+
+#[tauri::command]
+pub fn local_model_status(app: AppHandle) -> crate::local::Status {
+    crate::local::status(&app)
+}
+
+#[tauri::command]
+pub fn download_local_model(app: AppHandle) {
+    crate::local::start_download(&app);
+}
+
+#[tauri::command]
+pub fn cancel_local_model_download(app: AppHandle) {
+    crate::local::cancel_download(&app);
+}
+
+#[tauri::command]
+pub fn delete_local_model(app: AppHandle) -> Res<()> {
+    crate::local::delete(&app)
+}
+
+/// The models the local cleanup server offers, which also shows whether it is running.
+#[tauri::command]
+pub async fn local_cleanup_models(pipeline: State<'_, Pipeline>, address: String) -> Res<Vec<String>> {
+    crate::groq::local_models(&pipeline.client, &address).await
 }
 
 /// Why the settings window was opened by a shortcut, if it was. Read once.

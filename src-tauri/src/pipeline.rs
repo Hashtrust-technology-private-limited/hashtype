@@ -3,7 +3,7 @@
 
 use crate::{
     audio::{Recorder, Recording},
-    commands, groq, paste,
+    commands, groq, local, paste,
     secrets::KeyCache,
     shortcuts::Action,
     sound::{self, Sound},
@@ -11,15 +11,21 @@ use crate::{
     windows,
 };
 use serde::Serialize;
-use std::sync::Mutex;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
 use tauri::{AppHandle, Emitter, Manager};
 
 pub struct Pipeline {
     recorder: Recorder,
     pub keys: KeyCache,
-    client: reqwest::Client,
+    pub client: reqwest::Client,
     /// The shortcut being held, if any. Only one recording runs at a time.
     active: Mutex<Option<Action>>,
+    /// Whether the recording in progress began in local mode. Decided when the key goes
+    /// down, so switching to Cloud mid-recording cannot send that audio to Groq.
+    began_local: AtomicBool,
     /// Something the settings window should explain when it next opens, for example
     /// "missing-key". Held here because the window may not be listening yet.
     notice: Mutex<Option<String>>,
@@ -32,6 +38,7 @@ impl Pipeline {
             keys: KeyCache::default(),
             client: groq::client(),
             active: Mutex::new(None),
+            began_local: AtomicBool::new(false),
             notice: Mutex::new(None),
         }
     }
@@ -72,10 +79,15 @@ pub fn press(app: &AppHandle, mode: Action) {
         return; // key repeat, or another shortcut is already recording
     }
     let settings = app.state::<AppState>().data.lock().unwrap().settings.clone();
-    if settings.mode != "cloud" {
-        return pill(app, mode, "error", "Local mode is not built yet. Choose Cloud in Settings.");
-    }
-    if pipeline.keys.get().is_none() {
+    let local = settings.mode == "local";
+    if local {
+        if !local::ready(app) {
+            explain_in_settings(app, "missing-model");
+            return pill(app, mode, "error", "Download the local speech model to start.");
+        }
+        // Start loading the model now, so it is ready by the time the key is released.
+        local::warm(app);
+    } else if pipeline.keys.get().is_none() {
         explain_in_settings(app, "missing-key");
         return pill(app, mode, "error", "Add your Groq API key to start.");
     }
@@ -85,6 +97,7 @@ pub fn press(app: &AppHandle, mode: Action) {
     match pipeline.recorder.start() {
         Ok(()) => {
             *active = Some(mode);
+            pipeline.began_local.store(local, Ordering::SeqCst);
             pill(app, mode, "listening", "");
         }
         Err(e) => pill(app, mode, "error", &e),
@@ -111,9 +124,10 @@ pub fn release(app: &AppHandle, mode: Action) {
     }
     sound::play(app, Sound::Stop);
     pill(app, mode, "working", "");
+    let local = pipeline.began_local.load(Ordering::SeqCst);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        match run(&app, mode, recording).await {
+        match run(&app, mode, local, recording).await {
             Ok(message) => pill(&app, mode, "done", &message),
             Err(e) => pill(&app, mode, "error", &e),
         }
@@ -173,31 +187,37 @@ fn add_found(app: &AppHandle, t: &groq::FoundTodo) -> Result<crate::store::Todo,
 }
 
 /// Returns the short message the pill shows when it is done.
-async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<String, String> {
+async fn run(app: &AppHandle, mode: Action, local: bool, recording: Recording) -> Result<String, String> {
     let pipeline = app.state::<Pipeline>();
     let state = app.state::<AppState>();
     let settings: Settings = state.data.lock().unwrap().settings.clone();
-    let key = pipeline.keys.get().ok_or("Add your Groq API key in Settings.")?;
     let client = &pipeline.client;
 
-    let wav = recording.to_wav()?;
-    let raw = groq::transcribe(client, &key, &settings.speech_model, wav).await?;
+    // In local mode the audio never leaves this computer, and cleanup is optional: with
+    // no local model chosen, the words are used as the speech model wrote them.
+    // `local` is the mode the recording began in, not the one in settings now.
+    let (raw, llm) = if local {
+        let raw = local::transcribe(app, recording.samples).await?;
+        (raw, groq::Backend::local(&settings.local_cleanup_url, &settings.local_cleanup_model))
+    } else {
+        let key = pipeline.keys.get().ok_or("Add your Groq API key in Settings.")?;
+        let raw = groq::transcribe(client, &key, &settings.speech_model, recording.to_wav()?).await?;
+        (raw, Some(groq::Backend::groq(&key, &settings.cleanup_model)))
+    };
     if raw.is_empty() {
         return Err("Nothing heard.".into());
     }
-    let model = &settings.cleanup_model;
     let today = groq::today_line(crate::store::local_now());
 
     let message = match mode {
         Action::Dictate => {
             // If cleanup fails or is slow, type the exact words rather than nothing.
-            let cleaned = if settings.clean_up_text {
-                let rules = enabled_learnings(app);
-                groq::clean(client, &key, model, &raw, &rules, settings.find_todos, &today)
-                    .await
-                    .ok()
-            } else {
-                None
+            let cleaned = match &llm {
+                Some(llm) if settings.clean_up_text => {
+                    let rules = enabled_learnings(app);
+                    groq::clean(client, llm, &raw, &rules, settings.find_todos, &today).await.ok()
+                }
+                _ => None,
             };
             let (text, todos) = match cleaned {
                 Some(c) => (c.text, c.todos),
@@ -227,9 +247,10 @@ async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<Stri
         }
         Action::Todo => {
             // If sorting fails, save the words as said, in Schedule.
-            let found = groq::todos_from_speech(client, &key, model, &raw, &today)
-                .await
-                .unwrap_or_default();
+            let found = match &llm {
+                Some(llm) => groq::todos_from_speech(client, llm, &raw, &today).await.unwrap_or_default(),
+                None => Vec::new(),
+            };
             let mut texts = Vec::new();
             if found.is_empty() {
                 texts.push(commands::create_todo(app, &raw, None, None, None)?.text);
@@ -247,9 +268,10 @@ async fn run(app: &AppHandle, mode: Action, recording: Recording) -> Result<Stri
             }
         }
         Action::Learning => {
-            let rule = groq::learning_from_speech(client, &key, model, &raw)
-                .await
-                .unwrap_or_else(|_| raw.clone());
+            let rule = match &llm {
+                Some(llm) => groq::learning_from_speech(client, llm, &raw).await.unwrap_or_else(|_| raw.clone()),
+                None => raw.clone(),
+            };
             commands::create_learning(app, &rule)?;
             state.add_history("learning", &raw, &rule);
             sound::play(app, Sound::Learning);

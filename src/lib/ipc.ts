@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { HistoryItem, Learning, Quadrant, Settings, Todo } from "./types";
+import type { HistoryItem, Learning, ModelStatus, Quadrant, Settings, Todo } from "./types";
 
 export const inTauri = "__TAURI_INTERNALS__" in window;
 
@@ -53,6 +53,8 @@ const mock = {
     mode: "cloud",
     speechModel: "whisper-large-v3-turbo",
     cleanupModel: "openai/gpt-oss-20b",
+    localCleanupUrl: "http://localhost:11434/v1",
+    localCleanupModel: "",
     reminderTime: "09:00",
     morningSummary: true,
     reminderSound: true,
@@ -97,7 +99,7 @@ let mockKey = false;
 const announce = (event: string) => window.dispatchEvent(new CustomEvent(`ht:${event}`));
 
 function call<T>(cmd: string, args: Record<string, unknown>, fallback: () => T): Promise<T> {
-  return inTauri ? invoke<T>(cmd, args) : Promise.resolve(fallback());
+  return inTauri ? invoke<T>(cmd, args) : Promise.resolve().then(fallback);
 }
 
 // ---- settings ----
@@ -195,6 +197,46 @@ export const setApiKey = (key: string) =>
 export const deleteApiKey = () =>
   call<void>("delete_api_key", {}, () => {
     mockKey = false;
+  });
+
+// ---- local mode ----
+
+const TOTAL = 670_619_706;
+const mockModel: ModelStatus = { state: "missing", done: 0, total: TOTAL };
+let mockTimer: number | undefined;
+const mockAnnounce = () => window.dispatchEvent(new CustomEvent("ht:model-status", { detail: { ...mockModel } }));
+
+export const localModelStatus = () => call<ModelStatus>("local_model_status", {}, () => ({ ...mockModel }));
+/** Progress arrives through the "model-status" event. */
+export const downloadLocalModel = () =>
+  call<void>("download_local_model", {}, () => {
+    if (mockModel.state === "downloading") return;
+    mockModel.state = "downloading";
+    mockTimer = window.setInterval(() => {
+      mockModel.done = Math.min(TOTAL, mockModel.done + 40_000_000);
+      if (mockModel.done === TOTAL) {
+        mockModel.state = "ready";
+        window.clearInterval(mockTimer);
+      }
+      mockAnnounce();
+    }, 200);
+  });
+export const cancelLocalModelDownload = () =>
+  call<void>("cancel_local_model_download", {}, () => {
+    window.clearInterval(mockTimer);
+    mockModel.state = "missing";
+    mockAnnounce();
+  });
+export const deleteLocalModel = () =>
+  call<void>("delete_local_model", {}, () => {
+    Object.assign(mockModel, { state: "missing", done: 0 });
+    mockAnnounce();
+  });
+/** The models a local cleanup server offers. Fails when nothing answers at the address. */
+export const localCleanupModels = (address: string) =>
+  call<string[]>("local_cleanup_models", { address }, () => {
+    if (new URLSearchParams(location.search).get("ollama") === "off") throw "Could not reach the local model. Is the server at that address running?";
+    return ["gemma3:4b", "llama3.2:3b", "qwen3:4b"];
   });
 
 /** Why a shortcut opened the settings window, if it did. Read once. */

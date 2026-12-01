@@ -15,9 +15,23 @@ export interface Settings {
   mode: "cloud" | "local";
   speechModel: string;
   cleanupModel: string;
+  /** Local mode: an OpenAI-compatible address, Ollama's by default. */
+  localCleanupUrl: string;
+  /** Local mode: the cleanup model there. Empty means type the words as said. */
+  localCleanupModel: string;
   reminderTime: string;
   morningSummary: boolean;
   reminderSound: boolean;
+}
+
+/** The local speech model on this computer. */
+export interface ModelStatus {
+  state: "missing" | "downloading" | "ready";
+  /** Bytes on disk, including a download that was stopped part way. */
+  done: number;
+  total: number;
+  /** Why the last download stopped, if it failed. */
+  error?: string | null;
 }
 
 export type Quadrant = 1 | 2 | 3 | 4;

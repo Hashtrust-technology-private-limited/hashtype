@@ -66,6 +66,11 @@ pub struct Settings {
     pub mode: String,
     pub speech_model: String,
     pub cleanup_model: String,
+    /// Local mode: where the cleanup model answers, in the OpenAI chat format. Ollama's
+    /// address by default.
+    pub local_cleanup_url: String,
+    /// Local mode: the cleanup model's name there. Empty means type the words as said.
+    pub local_cleanup_model: String,
     /// 24-hour "HH:MM", used when a todo has a date but no time.
     pub reminder_time: String,
     pub morning_summary: bool,
@@ -85,6 +90,8 @@ impl Default for Settings {
             mode: "cloud".into(),
             speech_model: "whisper-large-v3-turbo".into(),
             cleanup_model: "openai/gpt-oss-20b".into(),
+            local_cleanup_url: "http://localhost:11434/v1".into(),
+            local_cleanup_model: String::new(),
             reminder_time: "09:00".into(),
             morning_summary: true,
             reminder_sound: true,
