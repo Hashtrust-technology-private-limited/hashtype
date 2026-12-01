@@ -284,10 +284,28 @@ pub fn export_data(app: AppHandle, state: State<AppState>, format: String) -> Re
         .path()
         .download_dir()
         .map_err(|_| "Could not find your Downloads folder.".to_string())?;
-    let name = format!("hashtype-export-{}.{extension}", at.format("%Y-%m-%d-%H%M%S"));
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    std::fs::write(folder.join(&name), text).map_err(|e| format!("Could not save the export: {e}"))?;
-    Ok(name)
+    // Never write over a file that is already there: a second export in the same second
+    // gets "-2", "-3" and so on.
+    let stamp = at.format("%Y-%m-%d-%H%M%S");
+    for n in 1..100 {
+        let name = match n {
+            1 => format!("hashtype-export-{stamp}.{extension}"),
+            n => format!("hashtype-export-{stamp}-{n}.{extension}"),
+        };
+        let file = std::fs::OpenOptions::new().write(true).create_new(true).open(folder.join(&name));
+        match file {
+            Ok(mut file) => {
+                use std::io::Write;
+                file.write_all(text.as_bytes())
+                    .map_err(|e| format!("Could not save the export: {e}"))?;
+                return Ok(name);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("Could not save the export: {e}")),
+        }
+    }
+    Err("Could not save the export: too many files with the same name.".into())
 }
 
 /// Opens the settings window, for the link in the todo panel.

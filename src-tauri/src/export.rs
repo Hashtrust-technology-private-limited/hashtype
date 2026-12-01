@@ -40,7 +40,7 @@ pub fn markdown(todos: &[Todo], learnings: &[Learning], today: &str, date: &dyn 
         }
     };
     for n in 1..=4u8 {
-        let open: Vec<&Todo> = todos.iter().filter(|t| !t.done && t.quadrant == n).collect();
+        let open: Vec<&Todo> = todos.iter().filter(|t| !t.done && t.quadrant.clamp(1, 4) == n).collect();
         if open.is_empty() {
             continue;
         }
@@ -157,6 +157,13 @@ mod tests {
              \n### Done\n\n- [x] Pay the invoice (done 2026-12-02)\n\
              \n## Learnings\n\n- Use British spelling.\n- Never use exclamation marks. (switched off)\n"
         );
+    }
+
+    #[test]
+    fn a_todo_with_a_quadrant_out_of_range_is_still_exported() {
+        let md = markdown(&[todo("Odd one", 9, false), todo("Zero", 0, false)], &[], "2026-12-01", &date);
+        assert!(md.contains("### 4 · Limit\n\n- [ ] Odd one\n"));
+        assert!(md.contains("### 1 · Do\n\n- [ ] Zero\n"));
     }
 
     #[test]

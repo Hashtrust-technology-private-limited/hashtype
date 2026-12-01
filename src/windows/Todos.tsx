@@ -38,6 +38,7 @@ export function Todos() {
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState("");
   const undoTimer = useRef<number | undefined>(undefined);
+  const noticeTimer = useRef<number | undefined>(undefined);
 
   const refresh = useCallback(() => void ipc.listTodos().then(setTodos), []);
   useEffect(() => {
@@ -185,11 +186,16 @@ export function Todos() {
 
   const runExport = (format: "md" | "csv") => {
     setExporting(false);
+    // The message stays for a while from when it appears, and a newer one replaces it.
+    const say = (text: string) => {
+      setNotice(text);
+      window.clearTimeout(noticeTimer.current);
+      noticeTimer.current = window.setTimeout(() => setNotice(""), 8000);
+    };
     ipc
       .exportData(format)
-      .then((name) => setNotice(`Saved to Downloads as ${name}`))
-      .catch((e) => setNotice(String(e)));
-    window.setTimeout(() => setNotice(""), 8000);
+      .then((name) => say(`Saved to Downloads as ${name}`))
+      .catch((e) => say(String(e)));
   };
 
   const row = (t: Todo, withQuadrant = false) => {
