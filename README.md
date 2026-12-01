@@ -76,7 +76,7 @@ Parakeet v3 understands English and 24 other European languages. Without a clean
 3. Cleanup quality test set (built; see Develop)
 4. Local mode (built, in testing)
 5. Polish: Do Not Disturb (learnings, voice todos, sounds, reminders, repeating todos, search, export and the dictionary are built)
-6. macOS public release
+6. macOS public release (release builds are set up; signing needs an Apple Developer certificate)
 7. Windows
 8. Linux
 
@@ -114,6 +114,31 @@ Hashtype's default cleanup model, Groq's `openai/gpt-oss-120b`, passed all 46 ca
 - `rule digits`: with the rule "Write numbers as digits", 25 becomes digits but "three" stays a word, every time.
 - `todo next week`: "on Wednesday next week" is often a day off. Dates a week or more away are better worked out in code than by the model.
 - `instruction in speech`: a dictated command ("write a poem about the sea") is typed out and not obeyed, but about half the time it is also saved as a todo.
+
+## Releasing
+
+Releases are built by GitHub, not on a developer's computer.
+
+1. Set the same new version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, run `cargo check` in `src-tauri` so `Cargo.lock` follows, and merge that.
+2. Tag the merged commit and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
+3. The Release workflow builds the Mac app for Apple silicon and Intel and attaches both disk images to a draft release. Read the draft, edit the notes and publish it.
+
+The workflow can also be started by hand from the Actions tab to get the disk images without a release.
+
+### Signing on macOS
+
+Without signing secrets the app is ad-hoc signed. It runs, but macOS warns that it cannot check the developer, and the person has to allow it under System Settings → Privacy & Security. To ship an app that opens without a warning, join the Apple Developer Program, create a "Developer ID Application" certificate, and add these repository secrets (Settings → Secrets and variables → Actions):
+
+| Secret | What it is |
+| --- | --- |
+| `APPLE_CERTIFICATE` | The certificate with its private key, exported from Keychain Access as a `.p12` file and base64-encoded (`base64 -i certificate.p12`) |
+| `APPLE_CERTIFICATE_PASSWORD` | The password chosen when exporting the `.p12` |
+| `APPLE_SIGNING_IDENTITY` | The certificate's name, such as `Developer ID Application: Example Pvt Ltd (ABCDE12345)` |
+| `APPLE_ID` | The Apple account email, for notarisation |
+| `APPLE_PASSWORD` | An app-specific password for that account, made at account.apple.com |
+| `APPLE_TEAM_ID` | The ten-character team ID |
+
+The first three sign the app. The last three also notarise it, which is what removes the warning.
 
 ## How the code is laid out
 

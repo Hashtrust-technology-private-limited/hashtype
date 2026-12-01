@@ -1,0 +1,131 @@
+name: Release
+
+# Pushing a tag like v0.1.0 builds the Mac app for Apple silicon and Intel and puts
+# both disk images on a draft GitHub release. Publishing the draft is done by hand.
+#
+# Signing is optional. With the APPLE_* secrets set (see "Releasing" in the README)
+# the app is signed with a Developer ID and notarised, so it opens without a warning.
+# Without them it is ad-hoc signed: it runs, but macOS asks the person to allow it.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  # A change to this file is tried out on its pull request. Nothing is released there.
+  pull_request:
+    paths: [".github/workflows/release.yml"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            name: Apple silicon
+          - target: x86_64-apple-darwin
+            name: Intel
+    name: Mac (${{ matrix.name }})
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "The tag is $GITHUB_REF_NAME but the app version is $version." >&2
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # After the checkout, so it lands in the toolchain that rust-toolchain.toml pins.
+      - run: rustup target add ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: release-${{ matrix.target }}
+
+      - run: pnpm install --frozen-lockfile
+
+      # Only on a tag or a manual run, never on a pull request: secrets stay out of
+      # builds of code that has not been merged.
+      - name: Choose how to sign
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ] && [ -n "$APPLE_CERTIFICATE" ]; then
+            echo "Signing with the Developer ID certificate."
+            for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY; do
+              echo "$name=${!name}" >> "$GITHUB_ENV"
+            done
+            if [ -n "$APPLE_ID" ]; then
+              echo "The app will be notarised."
+              for name in APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+                echo "$name=${!name}" >> "$GITHUB_ENV"
+              done
+            fi
+          else
+            echo "No certificate: signing ad hoc."
+            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build the app and its disk image
+        run: pnpm tauri build --target ${{ matrix.target }} --bundles app,dmg
+
+      - name: Show what was built
+        run: |
+          ls -lh src-tauri/target/${{ matrix.target }}/release/bundle/dmg
+          codesign -dv --verbose=2 "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Hashtype.app" 2>&1 | grep -E "Identifier|Authority|Signature|TeamIdentifier" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hashtype-${{ matrix.target }}
+          path: src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  draft:
+    name: Draft the release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: mac
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dmg
+          merge-multiple: true
+
+      - name: Create the draft and attach the disk images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dmg/*.dmg \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --title "Hashtype ${GITHUB_REF_NAME#v}" \
+            --generate-notes
