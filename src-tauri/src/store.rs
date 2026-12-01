@@ -65,7 +65,8 @@ pub struct Settings {
     /// "cloud" or "local"
     pub mode: String,
     pub speech_model: String,
-    pub cleanup_model: String,
+    /// Cloud cleanup: "accurate" or "fast". `groq::cleanup_model` turns it into a model.
+    pub cleanup: String,
     /// Local mode: where the cleanup model answers, in the OpenAI chat format. Ollama's
     /// address by default.
     pub local_cleanup_url: String,
@@ -89,7 +90,7 @@ impl Default for Settings {
             sound_volume: 0.6,
             mode: "cloud".into(),
             speech_model: "whisper-large-v3-turbo".into(),
-            cleanup_model: "openai/gpt-oss-20b".into(),
+            cleanup: "accurate".into(),
             local_cleanup_url: "http://localhost:11434/v1".into(),
             local_cleanup_model: String::new(),
             reminder_time: "09:00".into(),

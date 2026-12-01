@@ -205,7 +205,7 @@ async fn run(app: &AppHandle, mode: Action, local: bool, recording: Recording) -
     } else {
         let key = pipeline.keys.get().ok_or("Add your Groq API key in Settings.")?;
         let raw = groq::transcribe(client, &key, &settings.speech_model, recording.to_wav()?, &dictionary::speech_hint(&terms)).await?;
-        (raw, Some(groq::Backend::groq(&key, &settings.cleanup_model)))
+        (raw, Some(groq::Backend::groq(&key, groq::cleanup_model(&settings.cleanup))))
     };
     if raw.is_empty() {
         return Err("Nothing heard.".into());

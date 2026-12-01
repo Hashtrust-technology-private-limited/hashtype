@@ -311,8 +311,16 @@ function Models({ settings, save, hasKey, askedForKey, model, askedForModel, onK
       <Row title="Speech model">
         <span className="field mono">{settings.speechModel}</span>
       </Row>
-      <Row title="Cleanup model">
-        <span className="field mono">{settings.cleanupModel}</span>
+      <Row title="Cleanup model" hint="The larger model follows your style rules and dates more reliably">
+        <select
+          className="field"
+          value={settings.cleanup}
+          aria-label="Cleanup model"
+          onChange={(e) => void save({ ...settings, cleanup: e.target.value as SettingsData["cleanup"] })}
+        >
+          <option value="accurate">More accurate (GPT-OSS 120B)</option>
+          <option value="fast">Faster (GPT-OSS 20B)</option>
+        </select>
       </Row>
     </>
   );

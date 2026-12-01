@@ -52,7 +52,7 @@ const mock = {
     soundVolume: 0.6,
     mode: "cloud",
     speechModel: "whisper-large-v3-turbo",
-    cleanupModel: "openai/gpt-oss-20b",
+    cleanup: "accurate",
     localCleanupUrl: "http://localhost:11434/v1",
     localCleanupModel: "",
     reminderTime: "09:00",

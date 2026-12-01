@@ -287,7 +287,7 @@ fn backend() -> Option<(Backend, Duration)> {
             let key = env("HASHTYPE_EVAL_KEY")
                 .or_else(|| crate::secrets::KeyCache::default().get())
                 .expect("No Groq key: set HASHTYPE_EVAL_KEY or save a key in Hashtype");
-            let model = model.unwrap_or_else(|| crate::store::Settings::default().cleanup_model);
+            let model = model.unwrap_or_else(|| groq::cleanup_model(&crate::store::Settings::default().cleanup).to_string());
             // Groq's free tier allows about thirty requests a minute.
             Some((Backend::groq(&key, &model), Duration::from_millis(2200)))
         }

@@ -153,6 +153,16 @@ pub async fn transcribe(client: &Client, key: &str, model: &str, wav: Vec<u8>, h
     Ok(body["text"].as_str().unwrap_or_default().trim().to_string())
 }
 
+/// The Groq model behind each cleanup choice in Settings. On the cleanup test set the
+/// larger one passed every case at 0.8 s an answer; the smaller one is a little faster
+/// and cheaper, and misses a style rule now and then.
+pub fn cleanup_model(choice: &str) -> &'static str {
+    match choice {
+        "fast" => "openai/gpt-oss-20b",
+        _ => "openai/gpt-oss-120b",
+    }
+}
+
 /// Asks the language model for a JSON object and returns it.
 async fn chat_json(client: &Client, llm: &Backend, system: &str, user: &str) -> Result<Value, String> {
     let name = llm.name;
