@@ -1,9 +1,15 @@
 //! Hashtype core. The web UI in `src/` talks to this through the commands in `commands.rs`.
 //!
-//! Skeleton stage: settings, todos and learnings are stored and the windows, tray and
-//! shortcuts work. Recording, speech-to-text, cleanup and typing are the next milestone.
+//! Hold a shortcut to record; on release the audio goes to Groq for speech-to-text and
+//! cleanup, and the result is typed at the cursor or saved as a todo or learning.
+//! Local (offline) mode is a later milestone.
 
+mod audio;
 mod commands;
+mod groq;
+mod paste;
+mod pipeline;
+mod secrets;
 mod shortcuts;
 mod store;
 mod tray;
@@ -21,14 +27,14 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle();
             let state = store::AppState::load(handle);
-            let first_run = state.first_run;
             app.manage(state);
             app.manage(shortcuts::Registered::default());
+            app.manage(pipeline::Pipeline::new());
             tray::build(handle)?;
             shortcuts::register_all(handle);
-            if first_run {
-                windows::show_settings(handle);
-            }
+            // Show a window on launch so it is clear the app has started. It carries on
+            // in the menu bar or tray after the window is closed.
+            windows::show_settings(handle);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -50,7 +56,21 @@ pub fn run() {
             commands::update_learning,
             commands::delete_learning,
             commands::shortcut_problems,
+            commands::has_api_key,
+            commands::set_api_key,
+            commands::delete_api_key,
+            commands::take_notice,
+            commands::list_history,
+            commands::clear_history,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Hashtype");
+        .build(tauri::generate_context!())
+        .expect("error while starting Hashtype")
+        .run(|_app, _event| {
+            // macOS: opening the app again while it is running (from Finder, Spotlight or
+            // the Dock) brings the settings window forward.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                windows::show_settings(_app);
+            }
+        });
 }

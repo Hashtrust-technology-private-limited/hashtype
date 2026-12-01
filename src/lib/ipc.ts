@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { Learning, Quadrant, Settings, Todo } from "./types";
+import type { HistoryItem, Learning, Quadrant, Settings, Todo } from "./types";
 
 export const inTauri = "__TAURI_INTERNALS__" in window;
 
@@ -65,6 +65,16 @@ const mock = {
     { id: id(), text: "Use British spelling.", enabled: false, createdAt: now() },
   ] as Learning[],
 };
+const mockHistory: HistoryItem[] = [
+  {
+    id: id(),
+    at: now() - 120,
+    mode: "dictate",
+    raw: "um so lets meet on thursday no friday at three",
+    text: "Let's meet on Friday at three.",
+  },
+];
+let mockKey = false;
 const announce = (event: string) => window.dispatchEvent(new CustomEvent(`ht:${event}`));
 
 function call<T>(cmd: string, args: Record<string, unknown>, fallback: () => T): Promise<T> {
@@ -133,4 +143,29 @@ export const deleteLearning = (learningId: string) =>
   call<void>("delete_learning", { id: learningId }, () => {
     mock.learnings = mock.learnings.filter((x) => x.id !== learningId);
     announce("learnings-changed");
+  });
+
+// ---- Groq API key (kept in the system keychain, never returned to the UI) ----
+
+export const hasApiKey = () => call<boolean>("has_api_key", {}, () => mockKey);
+export const setApiKey = (key: string) =>
+  call<void>("set_api_key", { key }, () => {
+    mockKey = true;
+  });
+export const deleteApiKey = () =>
+  call<void>("delete_api_key", {}, () => {
+    mockKey = false;
+  });
+
+/** Why a shortcut opened the settings window, if it did. Read once. */
+export const takeNotice = () =>
+  call<string | null>("take_notice", {}, () => new URLSearchParams(location.search).get("notice"));
+
+// ---- history ----
+
+export const listHistory = () => call("list_history", {}, () => structuredClone(mockHistory));
+export const clearHistory = () =>
+  call<void>("clear_history", {}, () => {
+    mockHistory.length = 0;
+    announce("history-changed");
   });

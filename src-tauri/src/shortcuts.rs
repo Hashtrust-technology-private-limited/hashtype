@@ -1,10 +1,10 @@
 //! The four global shortcuts: hold to dictate, hold to add a todo, hold to teach a
 //! learning, and press once to open the todo panel.
 
-use crate::{store::AppState, windows};
+use crate::{pipeline, store::AppState, windows};
 use serde::Serialize;
 use std::{collections::HashMap, sync::Mutex};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -20,13 +20,6 @@ pub enum Action {
 pub struct Registered {
     by_id: Mutex<HashMap<u32, Action>>,
     pub problems: Mutex<Vec<String>>,
-}
-
-#[derive(Clone, Serialize)]
-struct PillEvent {
-    mode: Action,
-    /// "listening" while the key is held, "released" when it is let go.
-    state: &'static str,
 }
 
 /// Registers the shortcuts from settings, replacing any registered before.
@@ -76,15 +69,7 @@ pub fn handle(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
     match (action, event.state()) {
         (Action::OpenTodos, ShortcutState::Pressed) => windows::toggle_todos(app),
         (Action::OpenTodos, ShortcutState::Released) => {}
-        (mode, ShortcutState::Pressed) => {
-            windows::show_pill(app);
-            let _ = app.emit_to("pill", "pill", PillEvent { mode, state: "listening" });
-            // Next milestone: start recording here.
-        }
-        (mode, ShortcutState::Released) => {
-            // Next milestone: stop recording, transcribe, clean up, then type or save.
-            // The pill window hides itself after showing its closing message.
-            let _ = app.emit_to("pill", "pill", PillEvent { mode, state: "released" });
-        }
+        (mode, ShortcutState::Pressed) => pipeline::press(app, mode),
+        (mode, ShortcutState::Released) => pipeline::release(app, mode),
     }
 }

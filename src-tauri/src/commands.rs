@@ -2,11 +2,12 @@
 //! every open window stays in step.
 
 use crate::{
+    pipeline::Pipeline,
     shortcuts,
-    store::{now, AppState, Learning, Settings, Todo},
+    store::{now, AppState, HistoryItem, Learning, Settings, Todo},
 };
 use serde::Deserialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 
 type Res<T> = Result<T, String>;
@@ -45,13 +46,9 @@ pub fn list_todos(state: State<AppState>) -> Vec<Todo> {
     state.data.lock().unwrap().todos.clone()
 }
 
-#[tauri::command]
-pub fn add_todo(
-    app: AppHandle,
-    state: State<AppState>,
-    text: String,
-    quadrant: Option<u8>,
-) -> Res<Todo> {
+/// Adds a todo and tells every window. Used by the UI and by voice.
+pub fn create_todo(app: &AppHandle, text: &str, quadrant: Option<u8>) -> Res<Todo> {
+    let state = app.state::<AppState>();
     let text = text.trim().to_string();
     if text.is_empty() {
         return Err("A todo needs some text.".into());
@@ -59,7 +56,7 @@ pub fn add_todo(
     let todo = Todo {
         id: Uuid::new_v4().to_string(),
         text,
-        // Quadrant 2 (Schedule) is the default until automatic sorting arrives.
+        // Schedule is the default when nothing says otherwise.
         quadrant: quadrant.filter(|q| (1..=4).contains(q)).unwrap_or(2),
         done: false,
         due: None,
@@ -75,6 +72,11 @@ pub fn add_todo(
     state.save_todos(&todos)?;
     let _ = app.emit("todos-changed", ());
     Ok(todo)
+}
+
+#[tauri::command]
+pub fn add_todo(app: AppHandle, text: String, quadrant: Option<u8>) -> Res<Todo> {
+    create_todo(&app, &text, quadrant)
 }
 
 #[derive(Deserialize)]
@@ -154,8 +156,9 @@ pub fn list_learnings(state: State<AppState>) -> Vec<Learning> {
     state.data.lock().unwrap().learnings.clone()
 }
 
-#[tauri::command]
-pub fn add_learning(app: AppHandle, state: State<AppState>, text: String) -> Res<Learning> {
+/// Adds a learning and tells every window. Used by the UI and by voice.
+pub fn create_learning(app: &AppHandle, text: &str) -> Res<Learning> {
+    let state = app.state::<AppState>();
     let text = text.trim().to_string();
     if text.is_empty() {
         return Err("A learning needs some text.".into());
@@ -174,6 +177,11 @@ pub fn add_learning(app: AppHandle, state: State<AppState>, text: String) -> Res
     state.save_learnings(&all)?;
     let _ = app.emit("learnings-changed", ());
     Ok(learning)
+}
+
+#[tauri::command]
+pub fn add_learning(app: AppHandle, text: String) -> Res<Learning> {
+    create_learning(&app, &text)
 }
 
 #[tauri::command]
@@ -216,5 +224,45 @@ pub fn delete_learning(app: AppHandle, state: State<AppState>, id: String) -> Re
     };
     state.save_learnings(&all)?;
     let _ = app.emit("learnings-changed", ());
+    Ok(())
+}
+
+// ---- Groq API key ----
+
+#[tauri::command]
+pub fn has_api_key(pipeline: State<Pipeline>) -> bool {
+    pipeline.keys.get().is_some()
+}
+
+#[tauri::command]
+pub fn set_api_key(pipeline: State<Pipeline>, key: String) -> Res<()> {
+    pipeline.keys.set(&key)
+}
+
+#[tauri::command]
+pub fn delete_api_key(pipeline: State<Pipeline>) -> Res<()> {
+    pipeline.keys.delete()
+}
+
+/// Why the settings window was opened by a shortcut, if it was. Read once.
+#[tauri::command]
+pub fn take_notice(pipeline: State<Pipeline>) -> Option<String> {
+    pipeline.take_notice()
+}
+
+// ---- history ----
+
+/// Newest first.
+#[tauri::command]
+pub fn list_history(state: State<AppState>) -> Vec<HistoryItem> {
+    let mut items = state.data.lock().unwrap().history.clone();
+    items.reverse();
+    items
+}
+
+#[tauri::command]
+pub fn clear_history(app: AppHandle, state: State<AppState>) -> Res<()> {
+    state.clear_history()?;
+    let _ = app.emit("history-changed", ());
     Ok(())
 }

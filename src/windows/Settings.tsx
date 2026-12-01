@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as ipc from "../lib/ipc";
 import { Mark } from "../lib/Mark";
-import type { Learning, Settings as SettingsData, Shortcuts } from "../lib/types";
+import type { HistoryItem, Learning, Settings as SettingsData, Shortcuts } from "../lib/types";
 
 type Page = "General" | "AI models" | "Learnings" | "History";
 const PAGES: Page[] = ["General", "AI models", "Learnings", "History"];
@@ -37,7 +37,33 @@ export function Settings() {
     void ipc.setSettings(next);
   }, []);
 
+  // Whether a Groq key is saved. Dictation in cloud mode cannot work without one.
+  const [hasKey, setHasKey] = useState<boolean | null>(null);
+  // True when a shortcut opened this window because the key is missing.
+  const [askedForKey, setAskedForKey] = useState(false);
+  const refreshKey = useCallback(() => void ipc.hasApiKey().then(setHasKey), []);
+
+  useEffect(() => {
+    const check = () => {
+      refreshKey();
+      void ipc.takeNotice().then((notice) => {
+        if (notice === "missing-key") {
+          setPage("AI models");
+          setAskedForKey(true);
+        }
+      });
+    };
+    check();
+    const offNotice = ipc.on("notice", check);
+    const offFocus = ipc.onFocusChange((focused) => focused && check());
+    return () => {
+      offNotice();
+      offFocus();
+    };
+  }, [refreshKey]);
+
   if (!settings) return null;
+  const needsKey = settings.mode === "cloud" && hasKey === false;
 
   return (
     <div className="ht-body">
@@ -52,16 +78,32 @@ export function Settings() {
         ))}
       </nav>
       <main className="ht-main">
-        {page === "General" && <General settings={settings} save={save} />}
-        {page === "AI models" && <Models settings={settings} save={save} />}
-        {page === "Learnings" && <Learnings />}
-        {page === "History" && (
-          <>
-            <h3>History</h3>
-            <p className="ht-sub">Everything you dictate, kept on this computer for 30 days.</p>
-            <div className="ht-empty">Nothing yet. History fills in once dictation is connected.</div>
-          </>
+        {needsKey && page !== "AI models" && (
+          <div className="ht-banner" role="status">
+            <div>
+              <b>One step left: add your Groq API key.</b>
+              <span>Dictation will not work until a key is saved.</span>
+            </div>
+            <button className="btn dk compact" onClick={() => setPage("AI models")}>
+              Add key
+            </button>
+          </div>
         )}
+        {page === "General" && <General settings={settings} save={save} />}
+        {page === "AI models" && (
+          <Models
+            settings={settings}
+            save={save}
+            hasKey={hasKey}
+            askedForKey={askedForKey && needsKey}
+            onKeyChange={(saved) => {
+              setHasKey(saved);
+              if (saved) setAskedForKey(false);
+            }}
+          />
+        )}
+        {page === "Learnings" && <Learnings />}
+        {page === "History" && <History />}
       </main>
     </div>
   );
@@ -110,8 +152,7 @@ function General({ settings, save }: PageProps) {
         </Row>
       ))}
       <p className="ht-note">
-        Type a combination such as Alt+Shift+D. Single-key shortcuts such as Right Option arrive with the
-        recording step.
+        Type a combination such as Alt+Shift+D. Single-key shortcuts such as Right Option are planned.
       </p>
       {problems.length > 0 && (
         <div className="ht-warn" role="alert">
@@ -147,7 +188,13 @@ function General({ settings, save }: PageProps) {
   );
 }
 
-function Models({ settings, save }: PageProps) {
+type ModelsProps = PageProps & {
+  hasKey: boolean | null;
+  askedForKey: boolean;
+  onKeyChange: (saved: boolean) => void;
+};
+
+function Models({ settings, save, hasKey, askedForKey, onKeyChange }: ModelsProps) {
   const choice = (mode: SettingsData["mode"], title: string, text: string) => (
     <button
       className={settings.mode === mode ? "is-on" : ""}
@@ -164,6 +211,18 @@ function Models({ settings, save }: PageProps) {
     <>
       <h3>AI models</h3>
       <p className="ht-sub">Choose where your voice is turned into text.</p>
+      {settings.mode === "cloud" && hasKey === false && (
+        <div className="ht-banner" role="alert">
+          <div>
+            <b>{askedForKey ? "Dictation needs a Groq API key first." : "One step left: add your Groq API key."}</b>
+            <span>
+              {askedForKey ? "That is why this window opened instead of listening. " : ""}
+              Create a free key at console.groq.com, paste it below and press Save. Then hold the shortcut
+              again.
+            </span>
+          </div>
+        </div>
+      )}
 
       <p className="ht-group">Where the AI runs</p>
       <div className="ht-choice">
@@ -172,9 +231,7 @@ function Models({ settings, save }: PageProps) {
       </div>
 
       <p className="ht-group">Cloud</p>
-      <Row title="Groq API key" hint="Will be stored in your system keychain">
-        <span className="tag s">Next build step</span>
-      </Row>
+      <ApiKey saved={hasKey} onChange={onKeyChange} focus={askedForKey} />
       <Row title="Speech model">
         <span className="field mono">{settings.speechModel}</span>
       </Row>
@@ -235,6 +292,129 @@ function Learnings() {
           <Switch on={l.enabled} label={`Use rule: ${l.text}`} onChange={(v) => void ipc.updateLearning(l.id, { enabled: v })} />
         </div>
       ))}
+    </>
+  );
+}
+
+function ApiKey({
+  saved,
+  onChange,
+  focus,
+}: {
+  saved: boolean | null;
+  onChange: (saved: boolean) => void;
+  focus: boolean;
+}) {
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (focus && saved === false) input.current?.focus();
+  }, [focus, saved]);
+
+  const save = () => {
+    setError("");
+    ipc
+      .setApiKey(draft)
+      .then(() => {
+        setDraft("");
+        onChange(true);
+      })
+      .catch((e) => setError(String(e)));
+  };
+  const remove = () => {
+    setError("");
+    ipc
+      .deleteApiKey()
+      .then(() => onChange(false))
+      .catch((e) => setError(String(e)));
+  };
+
+  return (
+    <>
+      <Row
+        title="Groq API key"
+        hint={saved ? "Saved in your system keychain" : "Create one at console.groq.com. It is stored in your system keychain"}
+      >
+        {saved ? (
+          <span className="ht-acts">
+            <span className="field mono">gsk_••••••••</span>
+            <button className="ht-link" onClick={remove}>
+              Remove
+            </button>
+          </span>
+        ) : (
+          <span className="ht-acts">
+            <input
+              ref={input}
+              className="field mono"
+              type="password"
+              placeholder="gsk_..."
+              value={draft}
+              autoComplete="off"
+              spellCheck={false}
+              aria-label="Groq API key"
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && draft.trim() && save()}
+            />
+            <button className="btn dk compact" onClick={save} disabled={!draft.trim()}>
+              Save
+            </button>
+          </span>
+        )}
+      </Row>
+      {error && (
+        <div className="ht-warn" role="alert">
+          {error}
+        </div>
+      )}
+    </>
+  );
+}
+
+const MODE_LABEL: Record<HistoryItem["mode"], string> = {
+  dictate: "Dictation",
+  todo: "Todo",
+  learning: "Learning",
+};
+
+function History() {
+  const [items, setItems] = useState<HistoryItem[]>([]);
+  const refresh = useCallback(() => void ipc.listHistory().then(setItems), []);
+  useEffect(() => {
+    refresh();
+    return ipc.on("history-changed", refresh);
+  }, [refresh]);
+
+  const when = (at: number) =>
+    new Date(at * 1000).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+  return (
+    <>
+      <h3>History</h3>
+      <p className="ht-sub">Everything you say, kept only on this computer for 30 days.</p>
+      {items.length === 0 ? (
+        <div className="ht-empty">Nothing yet. Hold the dictate shortcut and speak.</div>
+      ) : (
+        <>
+          <div className="ht-set" style={{ borderTop: 0 }}>
+            <span className="ht-sub">{items.length} saved</span>
+            <button className="ht-link" onClick={() => void ipc.clearHistory()}>
+              Clear history
+            </button>
+          </div>
+          {items.map((h) => (
+            <div key={h.id} className="ht-hist">
+              <div className="m">
+                {when(h.at)} <span className="tag s">{MODE_LABEL[h.mode]}</span>
+              </div>
+              <div className="t">{h.text}</div>
+              {h.raw !== h.text && <div className="raw">Said: {h.raw}</div>}
+            </div>
+          ))}
+        </>
+      )}
     </>
   );
 }

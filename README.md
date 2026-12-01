@@ -4,15 +4,15 @@ Open-source voice dictation for macOS, Windows and Linux. Hold a key, speak, and
 
 Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MIT license.
 
-> **Status: early skeleton.** The app shell, settings, todo panel and shortcuts work. Recording, speech-to-text and typing are not connected yet. See the roadmap below.
+> **Status: early build.** Cloud dictation is built and is being tested on macOS first. Local mode is not built yet. See the roadmap below.
 
-## What it will do
+## What it does
 
 - **Dictate anywhere.** Hold a shortcut, speak, let go. Cleaned-up text appears at your cursor in any app.
 - **Clean up what you said.** Filler words, false starts and corrections are removed, and punctuation is added.
-- **Voice todos.** A second shortcut saves a todo. Todos sit in four quadrants (Do, Schedule, Delegate, Limit) and open from the menu bar or tray.
+- **Voice todos.** A second shortcut saves a todo. Todos sit in four quadrants (Do, Schedule, Delegate, Limit) and open from the menu bar or tray. Hashtype also adds a todo when you commit to something while dictating.
 - **Learnings.** A third shortcut teaches a style rule, such as "never use exclamation marks", that Hashtype follows from then on.
-- **Cloud or local.** Cloud uses Groq with your own API key. Local uses Parakeet or Whisper (whisper.cpp) on your machine, so nothing leaves it.
+- **Cloud or local.** Cloud uses Groq with your own API key. Local will use Parakeet or Whisper (whisper.cpp) on your machine, so nothing leaves it.
 
 ## What works today
 
@@ -20,19 +20,32 @@ Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MI
 | --- | --- |
 | Menu bar / tray icon with Open todos, Settings and Quit | Works |
 | Four global shortcuts (dictate, todo, learning, open todos) | Work, with placeholder key combinations |
+| Cloud dictation: record, Groq Whisper, cleanup, typed at the cursor | Built, in testing |
+| Voice todos, sorted into a quadrant, and todos found while dictating | Built, in testing |
+| Voice learnings, applied during cleanup | Built, in testing |
 | Todo panel: add, tick, delete with undo, drag or press 1 to 4 to move between quadrants | Works |
-| Settings: shortcuts, switches, cloud or local choice | Saved, not all acted on yet |
-| Learnings: add, switch off, delete | Saved, not applied yet |
-| Listening pill | Appears while a shortcut is held |
-| Recording, transcription, cleanup, typing into other apps | Not built yet |
-| Reminders, recurring todos, sounds, history | Not built yet |
+| History of what was said, kept for 30 days on this computer | Works |
+| Local mode (no internet) | Not built yet |
+| Reminders, recurring todos, sounds | Not built yet |
 
-The default shortcuts are `Alt+Shift+D`, `Alt+Shift+T`, `Alt+Shift+L` and `Alt+Shift+Q` for now. The planned defaults are Right Option on macOS and Right Ctrl on Windows and Linux, alone to dictate and with T, L or Q for the others. Those need a lower-level key listener that comes with the recording step.
+The default shortcuts are `Alt+Shift+D`, `Alt+Shift+T`, `Alt+Shift+L` and `Alt+Shift+Q` for now (Option+Shift on a Mac). The planned defaults are Right Option on macOS and Right Ctrl on Windows and Linux, alone to dictate and with T, L or Q for the others. Those need a lower-level key listener.
+
+## Set up cloud dictation
+
+1. Create an API key at [console.groq.com](https://console.groq.com).
+2. Open Hashtype's Settings, go to AI models, paste the key and press Save. The key is stored in your system keychain, never in a file.
+3. Hold the dictate shortcut, speak, and let go.
+
+On macOS, Hashtype asks for two permissions the first time: **Microphone**, to hear you, and **Accessibility**, to press paste in the app you are using. Until Accessibility is allowed, the text is copied to your clipboard instead.
+
+If you build Hashtype yourself, macOS treats every unsigned rebuild as a new app, so the Accessibility switch can look on while the permission no longer applies. Remove Hashtype from the Accessibility list and add it again, or run `tccutil reset Accessibility ai.hashtrust.hashtype`. Signing your builds with the same certificate each time (set `APPLE_SIGNING_IDENTITY` before `pnpm tauri build`) avoids this.
+
+Your audio and text go from your computer straight to Groq. There is no Hashtrust server in between.
 
 ## Roadmap
 
-1. Skeleton (this stage)
-2. Core loop on macOS with cloud speech-to-text and cleanup
+1. Skeleton (done)
+2. Core loop on macOS with cloud speech-to-text and cleanup (this stage)
 3. Cleanup quality test set
 4. Local mode
 5. Learnings, voice todos, reminders, sounds and polish
@@ -61,14 +74,19 @@ src/                 Web UI (React and TypeScript)
   lib/ipc.ts         Every call into the Rust core, with sample data for the browser
   styles/            Hashtrust design tokens and app controls, plus the app layout
 src-tauri/src/       Rust core (Tauri 2)
-  store.rs           Settings, todos and learnings as JSON files in the config folder
+  pipeline.rs        Record, transcribe, clean up, then type or save
+  audio.rs           Microphone recording, resampled to 16 kHz mono
+  groq.rs            Groq speech-to-text and cleanup prompts
+  paste.rs           Typing the result at the cursor through the clipboard
+  secrets.rs         The API key in the system keychain
+  store.rs           Settings, todos, learnings and history as JSON files in the config folder
   commands.rs        Commands the UI can call
   shortcuts.rs       The four global shortcuts
   tray.rs            Menu bar and tray icon
   windows.rs         Showing and placing the windows
 ```
 
-Your data stays on your computer, in the app's config folder (`ai.hashtrust.hashtype`).
+Your settings, todos, learnings and history stay on your computer, in the app's config folder (`ai.hashtrust.hashtype`).
 
 ## License
 
