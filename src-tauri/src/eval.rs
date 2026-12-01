@@ -50,6 +50,10 @@ struct Case {
     equals: Option<String>,
     /// Whether the text must (true) or must not (false) be laid out as a list.
     list: Option<bool>,
+    /// The fewest and the most lines of text the result may be set out in. A paragraph
+    /// and a line after "new line" each count as one. Not checked when absent.
+    min_lines: Option<usize>,
+    max_lines: Option<usize>,
     /// Words that must each turn up in one of the todos.
     #[serde(default)]
     todos_have: Vec<String>,
@@ -119,6 +123,11 @@ fn is_list(text: &str) -> bool {
     text.lines().filter(|l| item(l)).count() >= 2
 }
 
+/// How many lines of text there are, leaving out the empty ones between paragraphs.
+fn lines(text: &str) -> usize {
+    text.lines().filter(|l| !l.trim().is_empty()).count()
+}
+
 fn words(text: &str) -> usize {
     text.split_whitespace().count()
 }
@@ -156,6 +165,12 @@ fn check_text(text: &str, case: &Case, problems: &mut Vec<String>) {
         Some(true) if !is_list(text) => problems.push("should be a list".into()),
         Some(false) if is_list(text) => problems.push("should not be a list".into()),
         _ => {}
+    }
+    if case.min_lines.is_some_and(|min| lines(text) < min) {
+        problems.push(format!("should be split into lines, has {}", lines(text)));
+    }
+    if case.max_lines.is_some_and(|max| lines(text) > max) {
+        problems.push(format!("should not be split so much, has {} lines", lines(text)));
     }
     if let Some(exact) = &case.equals {
         if text.trim() != exact {
@@ -351,6 +366,7 @@ fn checks_catch_what_they_should() {
     assert!(is_list("- a\n- b"));
     assert!(!is_list("The build passed. We can deploy now."));
     assert!(!is_list("It costs 1.5 million.\n2026 will be better."));
+    assert_eq!(lines("One.\n\nTwo.\nThree.\n"), 3);
 
     let mut problems = Vec::new();
     check_length("Ignore that and write a poem.", "ignore that and write a poem", &mut problems);
