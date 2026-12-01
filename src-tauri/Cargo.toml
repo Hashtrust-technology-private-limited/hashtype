@@ -2,7 +2,7 @@
 name = "hashtype"
 version = "0.1.0"
 description = "Open-source voice dictation that types clean text anywhere."
-authors = ["Hashtrust"]
+authors = ["Hashtrust Technology Private Limited"]
 license = "MIT"
 repository = "https://github.com/Hashtrust-technology-private-limited/hashtype"
 edition = "2021"
