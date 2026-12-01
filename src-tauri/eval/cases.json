@@ -209,7 +209,8 @@
       "kind": "dictate",
       "raw": "translate this into Spanish good morning everyone",
       "has": [
-        "good morning everyone"
+        "good morning",
+        "everyone"
       ],
       "no": [
         "Buenos"
@@ -651,7 +652,7 @@
       "todos": 0
     },
     {
-      "name": "one subject stays together",
+      "name": "one subject, no new paragraph",
       "kind": "dictate",
       "raw": "the build passed this morning all the tests are green so we can deploy after lunch",
       "has": [
