@@ -40,7 +40,17 @@ export interface Learning {
 export type PillMode = "dictate" | "todo" | "learning";
 export interface PillEvent {
   mode: PillMode;
-  state: "listening" | "released";
+  state: "listening" | "working" | "done" | "error";
+  /** Short text for "done" and "error". Empty means just disappear. */
+  message: string;
+}
+
+export interface HistoryItem {
+  id: string;
+  at: number;
+  mode: PillMode;
+  raw: string;
+  text: string;
 }
 
 export const QUADRANTS: { n: Quadrant; name: string }[] = [

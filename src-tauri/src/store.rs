@@ -92,11 +92,28 @@ pub struct Learning {
     pub created_at: u64,
 }
 
+/// One thing that was said, with the raw transcript and what Hashtype made of it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryItem {
+    pub id: String,
+    pub at: u64,
+    /// "dictate", "todo" or "learning"
+    pub mode: String,
+    pub raw: String,
+    pub text: String,
+}
+
+/// How many history items are kept, and for how long.
+const HISTORY_MAX: usize = 500;
+const HISTORY_SECONDS: u64 = 30 * 24 * 60 * 60;
+
 #[derive(Default)]
 pub struct Data {
     pub settings: Settings,
     pub todos: Vec<Todo>,
     pub learnings: Vec<Learning>,
+    pub history: Vec<HistoryItem>,
 }
 
 pub struct AppState {
@@ -131,6 +148,7 @@ impl AppState {
             settings: read(&dir.join("settings.json")),
             todos: read(&dir.join("todos.json")),
             learnings: read(&dir.join("learnings.json")),
+            history: read(&dir.join("history.json")),
         };
         let state = Self {
             dir,
@@ -159,5 +177,30 @@ impl AppState {
     }
     pub fn save_learnings(&self, v: &[Learning]) -> Result<(), String> {
         self.write("learnings.json", &v)
+    }
+
+    /// Adds a history item, drops anything older than 30 days, and saves.
+    pub fn add_history(&self, mode: &str, raw: &str, text: &str) {
+        let history = {
+            let mut data = self.data.lock().unwrap();
+            let at = now();
+            data.history.push(HistoryItem {
+                id: uuid::Uuid::new_v4().to_string(),
+                at,
+                mode: mode.to_string(),
+                raw: raw.to_string(),
+                text: text.to_string(),
+            });
+            data.history.retain(|h| at.saturating_sub(h.at) < HISTORY_SECONDS);
+            let extra = data.history.len().saturating_sub(HISTORY_MAX);
+            data.history.drain(..extra);
+            data.history.clone()
+        };
+        let _ = self.write("history.json", &history);
+    }
+
+    pub fn clear_history(&self) -> Result<(), String> {
+        self.data.lock().unwrap().history.clear();
+        self.write("history.json", &Vec::<HistoryItem>::new())
     }
 }

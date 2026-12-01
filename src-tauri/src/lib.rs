@@ -1,9 +1,15 @@
 //! Hashtype core. The web UI in `src/` talks to this through the commands in `commands.rs`.
 //!
-//! Skeleton stage: settings, todos and learnings are stored and the windows, tray and
-//! shortcuts work. Recording, speech-to-text, cleanup and typing are the next milestone.
+//! Hold a shortcut to record; on release the audio goes to Groq for speech-to-text and
+//! cleanup, and the result is typed at the cursor or saved as a todo or learning.
+//! Local (offline) mode is a later milestone.
 
+mod audio;
 mod commands;
+mod groq;
+mod paste;
+mod pipeline;
+mod secrets;
 mod shortcuts;
 mod store;
 mod tray;
@@ -24,6 +30,7 @@ pub fn run() {
             let first_run = state.first_run;
             app.manage(state);
             app.manage(shortcuts::Registered::default());
+            app.manage(pipeline::Pipeline::new());
             tray::build(handle)?;
             shortcuts::register_all(handle);
             if first_run {
@@ -50,6 +57,11 @@ pub fn run() {
             commands::update_learning,
             commands::delete_learning,
             commands::shortcut_problems,
+            commands::has_api_key,
+            commands::set_api_key,
+            commands::delete_api_key,
+            commands::list_history,
+            commands::clear_history,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Hashtype");
