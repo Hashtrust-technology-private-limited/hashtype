@@ -125,9 +125,9 @@ Releases are built by GitHub, not on a developer's computer.
 
 1. Set the same new version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, run `cargo check` in `src-tauri` so `Cargo.lock` follows, and merge that.
 2. Tag the merged commit and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
-3. The Release workflow builds the Mac disk image (Apple silicon) and the Windows installer and attaches both to a draft release. Read the draft, edit the notes and publish it.
+3. The Release workflow builds the Mac disk image (Apple silicon), the Windows installer and the Linux packages (`.deb`, `.rpm` and AppImage, for 64-bit Intel and AMD) and attaches them to a draft release. Read the draft, edit the notes and publish it.
 
-Intel Macs are not supported: the speech engine for local mode has no prebuilt ONNX Runtime for them. The Windows installer is not signed yet, so Windows shows a SmartScreen warning the first time it is opened (More info → Run anyway).
+Intel Macs are not supported: the speech engine for local mode has no prebuilt ONNX Runtime for them. The Windows installer is not signed yet, so Windows shows a SmartScreen warning the first time it is opened (More info → Run anyway). The Linux packages are built on Ubuntu 24.04 and need glibc 2.38 or newer.
 
 The workflow can also be started by hand from the Actions tab to get the downloads without a release.
 
