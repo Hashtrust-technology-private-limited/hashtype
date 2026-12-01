@@ -23,6 +23,7 @@ export interface Settings {
   reminderTime: string;
   morningSummary: boolean;
   reminderSound: boolean;
+  quietInFocus: boolean;
 }
 
 /** The local speech model on this computer. */

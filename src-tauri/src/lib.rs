@@ -22,6 +22,7 @@ mod hotkey_win;
 mod local;
 mod paste;
 mod pipeline;
+mod quiet;
 mod reminders;
 mod schedule;
 mod secrets;

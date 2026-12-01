@@ -154,6 +154,7 @@ fn check(app: &AppHandle) {
 
     // Send outside the lock, then record only what went out. Anything that could not be
     // handed to the system is tried again on the next pass.
+    let chime = sound::reminder_chime(app);
     let sent: Vec<Note> = notes
         .into_iter()
         .filter(|note| {
@@ -166,6 +167,10 @@ fn check(app: &AppHandle) {
                     .extra(TODO_ID, id)
                     .extra(SENT_FOR, due),
                 Note::Summary { text, .. } => builder.title("Hashtype todos").body(text),
+            };
+            let builder = match chime {
+                sound::Chime::Systems => builder.sound(crate::quiet::SYSTEM_CHIME),
+                _ => builder,
             };
             builder.show().is_ok()
         })
@@ -197,5 +202,7 @@ fn check(app: &AppHandle) {
         }
         let _ = state.save_todos(&data);
     }
-    sound::play_reminder(app);
+    if chime == sound::Chime::Ours {
+        sound::play(app, sound::Sound::Reminder);
+    }
 }

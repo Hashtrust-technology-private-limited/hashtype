@@ -292,6 +292,13 @@ function General({ settings, save }: PageProps) {
           <Switch on={settings.reminderSound} label="Reminder chime" onChange={(v) => save({ ...settings, reminderSound: v })} />
         </span>
       </Row>
+      <Row title="Quiet in Do Not Disturb" hint={
+          onMac
+            ? "The reminder uses a system sound, which your Mac leaves out in a Focus. Switch off to always hear the Hashtype chime"
+            : "No chime while Do Not Disturb is on. Your system already holds the notification back"
+        }>
+        <Switch on={settings.quietInFocus} label="Quiet in Do Not Disturb" onChange={(v) => save({ ...settings, quietInFocus: v })} />
+      </Row>
     </>
   );
 }
