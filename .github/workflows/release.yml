@@ -1,7 +1,7 @@
 name: Release
 
-# Pushing a tag like v0.1.0 builds the Mac app for Apple silicon and Intel and puts
-# both disk images on a draft GitHub release. Publishing the draft is done by hand.
+# Pushing a tag like v0.1.0 builds the Mac app for Apple silicon and puts its
+# disk image on a draft GitHub release. Publishing the draft is done by hand.
 #
 # Signing is optional. With the APPLE_* secrets set (see "Releasing" in the README)
 # the app is signed with a Developer ID and notarised, so it opens without a warning.
@@ -23,15 +23,9 @@ permissions:
 
 jobs:
   mac:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: aarch64-apple-darwin
-            name: Apple silicon
-          - target: x86_64-apple-darwin
-            name: Intel
-    name: Mac (${{ matrix.name }})
+    # Apple silicon only. The speech engine for local mode links a prebuilt ONNX
+    # Runtime, and none is published for Intel Macs.
+    name: Mac (Apple silicon)
     runs-on: macos-latest
     # Holds the signing secrets. Empty on a pull request, which means no environment.
     environment: ${{ github.event_name != 'pull_request' && 'release' || '' }}
@@ -59,12 +53,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       # After the checkout, so it lands in the toolchain that rust-toolchain.toml pins.
-      - run: rustup target add ${{ matrix.target }}
+      - run: rustup target add aarch64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          key: release-${{ matrix.target }}
+          key: release
 
       - run: pnpm install --frozen-lockfile
 
@@ -101,17 +95,17 @@ jobs:
         run: echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
 
       - name: Build the app and its disk image
-        run: pnpm tauri build --target ${{ matrix.target }} --bundles app,dmg
+        run: pnpm tauri build --target aarch64-apple-darwin --bundles app,dmg
 
       - name: Show what was built
         run: |
-          ls -lh src-tauri/target/${{ matrix.target }}/release/bundle/dmg
-          codesign -dv --verbose=2 "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Hashtype.app" 2>&1 | grep -E "Identifier|Authority|Signature|TeamIdentifier" || true
+          ls -lh src-tauri/target/aarch64-apple-darwin/release/bundle/dmg
+          codesign -dv --verbose=2 "src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Hashtype.app" 2>&1 | grep -E "Identifier|Authority|Signature|TeamIdentifier" || true
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Hashtype-${{ matrix.target }}
-          path: src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          name: Hashtype-aarch64-apple-darwin
+          path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
 
   draft:
@@ -127,7 +121,7 @@ jobs:
           path: dmg
           merge-multiple: true
 
-      - name: Create the draft and attach the disk images
+      - name: Create the draft and attach the disk image
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
