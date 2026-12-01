@@ -51,7 +51,7 @@ On macOS, the talk key is **Right Option**:
 
 On Windows the talk key is **Right Ctrl**, and everything in the table works the same way with it. Windows does not let Hashtype see keys typed into an app that runs as administrator, so the talk key does nothing while such an app has the focus.
 
-On Linux in an X11 session you hold `Right Ctrl` to dictate, and the other shortcuts are `Alt+Shift+T`, `Alt+Shift+L` and `Alt+Shift+Q`. Only dictate can be a single key there, because Hashtype watches the keyboard without taking keys away from other apps, so a letter pressed with the talk key would also be typed. Under Wayland an app cannot see keys typed elsewhere, so dictate is `Alt+Shift+D`. All shortcuts can be changed in Settings. On macOS the letters T, L and Q are matched by their position on a US keyboard, so on other layouts press the key in that position.
+On Linux, a new install in an X11 session starts with `Right Ctrl` held to dictate, and `Alt+Shift+T`, `Alt+Shift+L` and `Alt+Shift+Q` for the others. Shortcuts already saved on Linux are kept. Only dictate can be a single key there, because Hashtype watches the keyboard without taking keys away from other apps, so a letter pressed with the talk key would also be typed. Under Wayland an app cannot see keys typed elsewhere, so a new install there starts with `Alt+Shift+D`. All shortcuts can be changed in Settings. On macOS the letters T, L and Q are matched by their position on a US keyboard, so on other layouts press the key in that position.
 
 ## Set up cloud dictation
 

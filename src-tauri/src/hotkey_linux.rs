@@ -121,7 +121,13 @@ impl Watcher {
 
 fn watch(config: SharedConfig, commands: Sender<Command>) -> Result<(), Box<dyn std::error::Error>> {
     let (conn, screen) = x11rb::connect(None)?;
-    conn.xinput_xi_query_version(2, 0)?.reply()?;
+    // From version 2.1 raw events keep coming while another app has grabbed the keyboard
+    // (an open menu, a screen locker). Without that a release could be missed and
+    // Hashtype left listening, so an older server gets no watcher at all.
+    let version = conn.xinput_xi_query_version(2, 1)?.reply()?;
+    if (version.major_version, version.minor_version) < (2, 1) {
+        return Err("the X server's input extension is older than 2.1".into());
+    }
     let root = conn.setup().roots[screen].root;
     conn.xinput_xi_select_events(
         root,
