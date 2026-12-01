@@ -156,11 +156,39 @@ fn sound_settings(app: &AppHandle) -> (bool, String, f32) {
     )
 }
 
-/// The reminder chime has its own switch as well as the main one.
-pub fn play_reminder(app: &AppHandle) {
-    let chime = app.state::<AppState>().data.lock().unwrap().settings.reminder_sound;
-    if chime {
-        play(app, Sound::Reminder);
+/// Who plays the chime that goes with a reminder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Chime {
+    /// Nobody: it is switched off, or the system is in Do Not Disturb.
+    Silent,
+    /// Hashtype, in the chosen sound set.
+    Ours,
+    /// The system, with the notification, so that it can leave it out in a Focus.
+    Systems,
+}
+
+/// The reminder chime has its own switch as well as the main one, and stays silent in
+/// Do Not Disturb, when the notification it goes with is being held back anyway.
+pub fn reminder_chime(app: &AppHandle) -> Chime {
+    let (on, quiet_in_focus) = {
+        let state = app.state::<AppState>();
+        let data = state.data.lock().unwrap();
+        (data.settings.sounds && data.settings.reminder_sound, data.settings.quiet_in_focus)
+    };
+    choose_chime(on, quiet_in_focus, crate::quiet::SYSTEM_PLAYS_CHIME, crate::quiet::active)
+}
+
+fn choose_chime(on: bool, quiet_in_focus: bool, system_plays: bool, in_focus: impl Fn() -> bool) -> Chime {
+    if !on {
+        Chime::Silent
+    } else if !quiet_in_focus {
+        Chime::Ours
+    } else if system_plays {
+        Chime::Systems
+    } else if in_focus() {
+        Chime::Silent
+    } else {
+        Chime::Ours
     }
 }
 
@@ -177,6 +205,19 @@ mod tests {
     use super::*;
 
     const SETS: [&str; 3] = ["soft", "wood", "glass"];
+
+    #[test]
+    fn the_reminder_chime_respects_do_not_disturb() {
+        let (focus, no_focus) = (|| true, || false);
+        assert_eq!(choose_chime(false, true, false, no_focus), Chime::Silent);
+        assert_eq!(choose_chime(true, true, false, no_focus), Chime::Ours);
+        assert_eq!(choose_chime(true, true, false, focus), Chime::Silent);
+        // With the setting off, the chime plays whatever the system is doing.
+        assert_eq!(choose_chime(true, false, false, focus), Chime::Ours);
+        assert_eq!(choose_chime(true, false, true, focus), Chime::Ours);
+        // Where the system cannot be asked, it plays the chime itself.
+        assert_eq!(choose_chime(true, true, true, no_focus), Chime::Systems);
+    }
 
     #[test]
     fn every_sound_in_every_set_is_built_in_and_short() {

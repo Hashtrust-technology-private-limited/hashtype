@@ -97,6 +97,8 @@ pub struct Settings {
     pub morning_summary: bool,
     /// The reminder chime can be switched off on its own.
     pub reminder_sound: bool,
+    /// No chime while the system is in Do Not Disturb or a Focus.
+    pub quiet_in_focus: bool,
 }
 
 impl Default for Settings {
@@ -116,6 +118,7 @@ impl Default for Settings {
             reminder_time: "09:00".into(),
             morning_summary: true,
             reminder_sound: true,
+            quiet_in_focus: true,
         }
     }
 }

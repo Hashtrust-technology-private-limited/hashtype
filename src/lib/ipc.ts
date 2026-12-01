@@ -58,6 +58,7 @@ const mock = {
     reminderTime: "09:00",
     morningSummary: true,
     reminderSound: true,
+    quietInFocus: true,
   } as Settings,
   todos: [
     { id: id(), text: "Call the bank about the GST refund", quadrant: 1, done: false, due: "2026-01-05", createdAt: now() },
