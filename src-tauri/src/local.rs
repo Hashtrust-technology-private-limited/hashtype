@@ -227,10 +227,14 @@ async fn fetch(app: &AppHandle, client: &Client, dir: &Path, file: &ModelFile) -
         .map_err(|e| format!("Could not write the model: {e}"))?;
 
         let mut last = Instant::now();
-        while let Some(chunk) = resp.chunk().await.map_err(net)? {
-            if local.cancel.load(Ordering::SeqCst) {
-                return Err(CANCELLED.into());
-            }
+        loop {
+            // Wait for data in short steps, so Stop works even while the connection is stalled.
+            let chunk = match tokio::time::timeout(Duration::from_millis(250), resp.chunk()).await {
+                _ if local.cancel.load(Ordering::SeqCst) => return Err(CANCELLED.into()),
+                Err(_) => continue,
+                Ok(chunk) => chunk.map_err(net)?,
+            };
+            let Some(chunk) = chunk else { break };
             have += chunk.len() as u64;
             if have > file.size {
                 drop(out);

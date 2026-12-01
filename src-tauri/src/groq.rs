@@ -119,7 +119,7 @@ fn net(name: &str, e: reqwest::Error) -> String {
     } else if e.is_connect() && name == "Groq" {
         "Could not reach Groq. Check the internet connection.".into()
     } else if e.is_connect() {
-        "Could not reach the local model. Is Ollama running?".into()
+        "Could not reach the local model. Is the server at that address running?".into()
     } else {
         format!("Network error: {e}")
     }

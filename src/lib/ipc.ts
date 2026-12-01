@@ -235,7 +235,7 @@ export const deleteLocalModel = () =>
 /** The models a local cleanup server offers. Fails when nothing answers at the address. */
 export const localCleanupModels = (address: string) =>
   call<string[]>("local_cleanup_models", { address }, () => {
-    if (new URLSearchParams(location.search).get("ollama") === "off") throw "Could not reach the local model. Is Ollama running?";
+    if (new URLSearchParams(location.search).get("ollama") === "off") throw "Could not reach the local model. Is the server at that address running?";
     return ["gemma3:4b", "llama3.2:3b", "qwen3:4b"];
   });
 
