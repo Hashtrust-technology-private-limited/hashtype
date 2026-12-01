@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as ipc from "../lib/ipc";
 import { Mark } from "../lib/Mark";
 import type { HistoryItem, Learning, Settings as SettingsData, Shortcuts } from "../lib/types";
@@ -37,7 +37,33 @@ export function Settings() {
     void ipc.setSettings(next);
   }, []);
 
+  // Whether a Groq key is saved. Dictation in cloud mode cannot work without one.
+  const [hasKey, setHasKey] = useState<boolean | null>(null);
+  // True when a shortcut opened this window because the key is missing.
+  const [askedForKey, setAskedForKey] = useState(false);
+  const refreshKey = useCallback(() => void ipc.hasApiKey().then(setHasKey), []);
+
+  useEffect(() => {
+    const check = () => {
+      refreshKey();
+      void ipc.takeNotice().then((notice) => {
+        if (notice === "missing-key") {
+          setPage("AI models");
+          setAskedForKey(true);
+        }
+      });
+    };
+    check();
+    const offNotice = ipc.on("notice", check);
+    const offFocus = ipc.onFocusChange((focused) => focused && check());
+    return () => {
+      offNotice();
+      offFocus();
+    };
+  }, [refreshKey]);
+
   if (!settings) return null;
+  const needsKey = settings.mode === "cloud" && hasKey === false;
 
   return (
     <div className="ht-body">
@@ -52,8 +78,30 @@ export function Settings() {
         ))}
       </nav>
       <main className="ht-main">
+        {needsKey && page !== "AI models" && (
+          <div className="ht-banner" role="status">
+            <div>
+              <b>One step left: add your Groq API key.</b>
+              <span>Dictation will not work until a key is saved.</span>
+            </div>
+            <button className="btn dk compact" onClick={() => setPage("AI models")}>
+              Add key
+            </button>
+          </div>
+        )}
         {page === "General" && <General settings={settings} save={save} />}
-        {page === "AI models" && <Models settings={settings} save={save} />}
+        {page === "AI models" && (
+          <Models
+            settings={settings}
+            save={save}
+            hasKey={hasKey}
+            askedForKey={askedForKey && needsKey}
+            onKeyChange={(saved) => {
+              setHasKey(saved);
+              if (saved) setAskedForKey(false);
+            }}
+          />
+        )}
         {page === "Learnings" && <Learnings />}
         {page === "History" && <History />}
       </main>
@@ -140,7 +188,13 @@ function General({ settings, save }: PageProps) {
   );
 }
 
-function Models({ settings, save }: PageProps) {
+type ModelsProps = PageProps & {
+  hasKey: boolean | null;
+  askedForKey: boolean;
+  onKeyChange: (saved: boolean) => void;
+};
+
+function Models({ settings, save, hasKey, askedForKey, onKeyChange }: ModelsProps) {
   const choice = (mode: SettingsData["mode"], title: string, text: string) => (
     <button
       className={settings.mode === mode ? "is-on" : ""}
@@ -157,6 +211,18 @@ function Models({ settings, save }: PageProps) {
     <>
       <h3>AI models</h3>
       <p className="ht-sub">Choose where your voice is turned into text.</p>
+      {settings.mode === "cloud" && hasKey === false && (
+        <div className="ht-banner" role="alert">
+          <div>
+            <b>{askedForKey ? "Dictation needs a Groq API key first." : "One step left: add your Groq API key."}</b>
+            <span>
+              {askedForKey ? "That is why this window opened instead of listening. " : ""}
+              Create a free key at console.groq.com, paste it below and press Save. Then hold the shortcut
+              again.
+            </span>
+          </div>
+        </div>
+      )}
 
       <p className="ht-group">Where the AI runs</p>
       <div className="ht-choice">
@@ -165,7 +231,7 @@ function Models({ settings, save }: PageProps) {
       </div>
 
       <p className="ht-group">Cloud</p>
-      <ApiKey />
+      <ApiKey saved={hasKey} onChange={onKeyChange} focus={askedForKey} />
       <Row title="Speech model">
         <span className="field mono">{settings.speechModel}</span>
       </Row>
@@ -230,14 +296,22 @@ function Learnings() {
   );
 }
 
-function ApiKey() {
-  const [saved, setSaved] = useState<boolean | null>(null);
+function ApiKey({
+  saved,
+  onChange,
+  focus,
+}: {
+  saved: boolean | null;
+  onChange: (saved: boolean) => void;
+  focus: boolean;
+}) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
+  const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    void ipc.hasApiKey().then(setSaved);
-  }, []);
+    if (focus && saved === false) input.current?.focus();
+  }, [focus, saved]);
 
   const save = () => {
     setError("");
@@ -245,7 +319,7 @@ function ApiKey() {
       .setApiKey(draft)
       .then(() => {
         setDraft("");
-        setSaved(true);
+        onChange(true);
       })
       .catch((e) => setError(String(e)));
   };
@@ -253,7 +327,7 @@ function ApiKey() {
     setError("");
     ipc
       .deleteApiKey()
-      .then(() => setSaved(false))
+      .then(() => onChange(false))
       .catch((e) => setError(String(e)));
   };
 
@@ -273,6 +347,7 @@ function ApiKey() {
         ) : (
           <span className="ht-acts">
             <input
+              ref={input}
               className="field mono"
               type="password"
               placeholder="gsk_..."

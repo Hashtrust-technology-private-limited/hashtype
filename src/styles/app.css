@@ -18,6 +18,10 @@
 .ht-set input.field.mono{width:150px;text-align:center}
 .ht-note{font-size:12.5px;color:var(--muted);margin-top:10px}
 .ht-warn{font-size:12.5px;color:var(--ink);background:var(--mint);border:1px solid var(--line);padding:10px 12px;margin-top:12px}
+.ht-banner{display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--mid);color:var(--cream);padding:14px 16px;margin:14px 0 4px}
+.ht-banner b{display:block;color:var(--y);font:600 14.5px/1.3 var(--fb);margin-bottom:2px}
+.ht-banner span{font-size:13px;line-height:1.45;color:rgba(244,251,243,.82)}
+.ht-banner .btn.dk{background:var(--y);color:var(--mid);flex:none}
 .ht-choice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ht-choice>button{border:1px solid var(--line);padding:14px 16px;text-align:left;background:var(--card);cursor:pointer;border-radius:0}
 .ht-choice b{display:flex;justify-content:space-between;align-items:center;font:600 15px/1.2 var(--fb);margin-bottom:4px}

@@ -157,6 +157,10 @@ export const deleteApiKey = () =>
     mockKey = false;
   });
 
+/** Why a shortcut opened the settings window, if it did. Read once. */
+export const takeNotice = () =>
+  call<string | null>("take_notice", {}, () => new URLSearchParams(location.search).get("notice"));
+
 // ---- history ----
 
 export const listHistory = () => call("list_history", {}, () => structuredClone(mockHistory));

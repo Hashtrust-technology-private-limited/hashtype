@@ -244,6 +244,12 @@ pub fn delete_api_key(pipeline: State<Pipeline>) -> Res<()> {
     pipeline.keys.delete()
 }
 
+/// Why the settings window was opened by a shortcut, if it was. Read once.
+#[tauri::command]
+pub fn take_notice(pipeline: State<Pipeline>) -> Option<String> {
+    pipeline.take_notice()
+}
+
 // ---- history ----
 
 /// Newest first.

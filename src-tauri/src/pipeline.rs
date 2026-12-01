@@ -19,6 +19,9 @@ pub struct Pipeline {
     client: reqwest::Client,
     /// The shortcut being held, if any. Only one recording runs at a time.
     active: Mutex<Option<Action>>,
+    /// Something the settings window should explain when it next opens, for example
+    /// "missing-key". Held here because the window may not be listening yet.
+    notice: Mutex<Option<String>>,
 }
 
 impl Pipeline {
@@ -28,8 +31,20 @@ impl Pipeline {
             keys: KeyCache::default(),
             client: groq::client(),
             active: Mutex::new(None),
+            notice: Mutex::new(None),
         }
     }
+
+    pub fn take_notice(&self) -> Option<String> {
+        self.notice.lock().unwrap().take()
+    }
+}
+
+/// Opens settings with an explanation of why it opened.
+fn explain_in_settings(app: &AppHandle, notice: &str) {
+    *app.state::<Pipeline>().notice.lock().unwrap() = Some(notice.to_string());
+    windows::show_settings(app);
+    let _ = app.emit_to("settings", "notice", ());
 }
 
 #[derive(Clone, Serialize)]
@@ -57,8 +72,8 @@ pub fn press(app: &AppHandle, mode: Action) {
         return pill(app, mode, "error", "Local mode is not built yet. Choose Cloud in Settings.");
     }
     if pipeline.keys.get().is_none() {
-        windows::show_settings(app);
-        return pill(app, mode, "error", "Add your Groq API key in Settings.");
+        explain_in_settings(app, "missing-key");
+        return pill(app, mode, "error", "Add your Groq API key to start.");
     }
     match pipeline.recorder.start() {
         Ok(()) => {

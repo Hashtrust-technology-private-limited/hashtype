@@ -60,6 +60,7 @@ pub fn run() {
             commands::has_api_key,
             commands::set_api_key,
             commands::delete_api_key,
+            commands::take_notice,
             commands::list_history,
             commands::clear_history,
         ])
