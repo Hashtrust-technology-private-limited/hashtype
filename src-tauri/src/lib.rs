@@ -31,7 +31,32 @@ mod windows;
 
 use tauri::Manager;
 
+/// Where the reason for a crash is written. A release build has no terminal to print to,
+/// on Windows least of all, so without this a crash leaves nothing to go on.
+pub fn crash_log() -> std::path::PathBuf {
+    std::env::temp_dir().join("hashtype-crash.log")
+}
+
+/// Writes the crash log as a new file. The temporary folder can be shared with other
+/// users, so a file or link already at that path is removed first and never written
+/// through: `create_new` refuses to open anything that is already there.
+fn write_crash_log(text: &str) {
+    use std::io::Write;
+    let path = crash_log();
+    let _ = std::fs::remove_file(&path);
+    let file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path);
+    if let Ok(mut file) = file {
+        let _ = file.write_all(text.as_bytes());
+    }
+}
+
 pub fn run() {
+    let earlier = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let trace = std::backtrace::Backtrace::force_capture();
+        write_crash_log(&format!("{info}\n\n{trace}\n"));
+        earlier(info);
+    }));
     let builder = tauri::Builder::default();
     // Opening Hashtype while it is running brings its settings forward instead of
     // starting a second copy that would also listen for the talk key. This plugin has
@@ -54,6 +79,11 @@ pub fn run() {
             app.manage(shortcuts::Registered::default());
             app.manage(pipeline::Pipeline::new());
             app.manage(local::Local::default());
+            // The windows are made here, after everything they ask for exists. Made any
+            // earlier, a page on Windows can call a command before setup has run.
+            for window in &app.config().app.windows {
+                tauri::WebviewWindowBuilder::from_config(handle, window)?.build()?;
+            }
             tray::build(handle)?;
             shortcuts::register_all(handle);
             #[cfg(target_os = "macos")]
