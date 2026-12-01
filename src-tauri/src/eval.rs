@@ -409,6 +409,8 @@ fn cleanup_quality() {
         .collect();
 
     let mut failed = Vec::new();
+    // How long each answer took: cleanup sits between speaking and seeing the text.
+    let mut took: Vec<Duration> = Vec::new();
     println!("\nCleanup quality with {} ({})\n", llm.model, llm.name);
     for case in &cases {
         // Each failed run: what the model wrote and what was wrong with it.
@@ -420,7 +422,11 @@ fn cleanup_quality() {
                 if attempt > 0 {
                     std::thread::sleep(Duration::from_secs(20));
                 }
+                let started = std::time::Instant::now();
                 result = tauri::async_runtime::block_on(run_case(&client, &llm, case, suite.now()));
+                if result.is_ok() {
+                    took.push(started.elapsed());
+                }
                 if result.is_ok() {
                     break;
                 }
@@ -446,6 +452,11 @@ fn cleanup_quality() {
         }
         failed.push(case.name.as_str());
     }
-    println!("\n{} of {} passed\n", cases.len() - failed.len(), cases.len());
+    println!("\n{} of {} passed", cases.len() - failed.len(), cases.len());
+    took.sort();
+    if let (Some(slowest), Some(middle)) = (took.last(), took.get(took.len() / 2)) {
+        println!("Answers took {:.1} s in the middle case, {:.1} s at worst", middle.as_secs_f32(), slowest.as_secs_f32());
+    }
+    println!();
     assert!(failed.is_empty(), "{} of {} cases failed: {failed:?}", failed.len(), cases.len());
 }
