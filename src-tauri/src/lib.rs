@@ -7,6 +7,9 @@
 mod audio;
 mod commands;
 mod groq;
+mod hotkey;
+#[cfg(target_os = "macos")]
+mod hotkey_mac;
 mod paste;
 mod pipeline;
 mod secrets;
@@ -32,6 +35,11 @@ pub fn run() {
             app.manage(pipeline::Pipeline::new());
             tray::build(handle)?;
             shortcuts::register_all(handle);
+            #[cfg(target_os = "macos")]
+            hotkey_mac::start(
+                handle.clone(),
+                handle.state::<shortcuts::Registered>().single_key.clone(),
+            );
             // Show a window on launch so it is clear the app has started. It carries on
             // in the menu bar or tray after the window is closed.
             windows::show_settings(handle);
@@ -60,6 +68,8 @@ pub fn run() {
             commands::set_api_key,
             commands::delete_api_key,
             commands::take_notice,
+            commands::accessibility_allowed,
+            commands::open_accessibility_settings,
             commands::list_history,
             commands::clear_history,
         ])

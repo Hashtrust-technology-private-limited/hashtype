@@ -266,3 +266,21 @@ pub fn clear_history(app: AppHandle, state: State<AppState>) -> Res<()> {
     let _ = app.emit("history-changed", ());
     Ok(())
 }
+
+// ---- permissions ----
+
+/// Whether Hashtype may watch for the talk key and press paste. Always true except on
+/// macOS, where the person has to allow it under Accessibility.
+#[tauri::command]
+pub fn accessibility_allowed() -> bool {
+    #[cfg(target_os = "macos")]
+    return crate::paste::mac::may_press_keys();
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+
+#[tauri::command]
+pub fn open_accessibility_settings() {
+    #[cfg(target_os = "macos")]
+    crate::paste::mac::open_accessibility_settings();
+}

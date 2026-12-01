@@ -19,7 +19,8 @@ Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MI
 | Part | State |
 | --- | --- |
 | Menu bar / tray icon with Open todos, Settings and Quit | Works |
-| Four global shortcuts (dictate, todo, learning, open todos) | Work, with placeholder key combinations |
+| Right Option as the talk key on macOS, with double-tap to lock and Esc to cancel | Built, in testing |
+| Key-combination shortcuts on Windows and Linux | Work |
 | Cloud dictation: record, Groq Whisper, cleanup, typed at the cursor | Built, in testing |
 | Voice todos, sorted into a quadrant, and todos found while dictating | Built, in testing |
 | Voice learnings, applied during cleanup | Built, in testing |
@@ -28,7 +29,20 @@ Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MI
 | Local mode (no internet) | Not built yet |
 | Reminders, recurring todos, sounds | Not built yet |
 
-The default shortcuts are `Alt+Shift+D`, `Alt+Shift+T`, `Alt+Shift+L` and `Alt+Shift+Q` for now (Option+Shift on a Mac). The planned defaults are Right Option on macOS and Right Ctrl on Windows and Linux, alone to dictate and with T, L or Q for the others. Those need a lower-level key listener.
+## Shortcuts
+
+On macOS, the talk key is **Right Option**:
+
+| Do this | To |
+| --- | --- |
+| Hold Right Option, speak, let go | Dictate at the cursor |
+| Hold Right Option, tap T, speak, let go | Save a todo |
+| Hold Right Option, tap L, speak, let go | Teach a learning |
+| Hold Right Option, tap Q | Open the todo panel |
+| Tap Right Option twice | Keep listening hands-free; press it again to finish |
+| Esc while listening | Cancel |
+
+On Windows and Linux the shortcuts are `Alt+Shift+D`, `Alt+Shift+T`, `Alt+Shift+L` and `Alt+Shift+Q` for now; Right Ctrl as a single talk key is planned. All shortcuts can be changed in Settings.
 
 ## Set up cloud dictation
 
@@ -81,7 +95,9 @@ src-tauri/src/       Rust core (Tauri 2)
   secrets.rs         The API key in the system keychain
   store.rs           Settings, todos, learnings and history as JSON files in the config folder
   commands.rs        Commands the UI can call
-  shortcuts.rs       The four global shortcuts
+  shortcuts.rs       The four shortcuts and how they are registered
+  hotkey.rs          Decision logic for the single talk key (hold, T, L, Q, double-tap, Esc)
+  hotkey_mac.rs      macOS keyboard watcher that feeds it
   tray.rs            Menu bar and tray icon
   windows.rs         Showing and placing the windows
 ```

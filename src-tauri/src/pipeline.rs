@@ -96,7 +96,10 @@ pub fn release(app: &AppHandle, mode: Action) {
     let Some(recording) = pipeline.recorder.stop() else {
         return;
     };
-    if recording.seconds() < 0.3 || recording.is_silent() {
+    if recording.seconds() < 0.3 {
+        return hide_pill(app, mode); // an accidental tap, not worth a message
+    }
+    if recording.is_silent() {
         return pill(app, mode, "error", "Nothing heard.");
     }
     pill(app, mode, "working", "");
@@ -107,6 +110,42 @@ pub fn release(app: &AppHandle, mode: Action) {
             Err(e) => pill(&app, mode, "error", &e),
         }
     });
+}
+
+fn hide_pill(app: &AppHandle, mode: Action) {
+    let _ = app.emit_to("pill", "pill", PillEvent { mode, state: "done", message: "" });
+}
+
+/// Keeps listening, but as a todo or a learning. Used when T or L is pressed while the
+/// talk key is held.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn switch_mode(app: &AppHandle, mode: Action) {
+    let pipeline = app.state::<Pipeline>();
+    let mut active = pipeline.active.lock().unwrap();
+    if active.is_some() {
+        *active = Some(mode);
+        pill(app, mode, "listening", "");
+    }
+}
+
+/// Stops listening and uses what was said, whichever mode is active.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn finish(app: &AppHandle) {
+    let mode = *app.state::<Pipeline>().active.lock().unwrap();
+    if let Some(mode) = mode {
+        release(app, mode);
+    }
+}
+
+/// Stops listening and throws the recording away.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn cancel(app: &AppHandle) {
+    let pipeline = app.state::<Pipeline>();
+    let Some(mode) = pipeline.active.lock().unwrap().take() else {
+        return;
+    };
+    let _ = pipeline.recorder.stop();
+    hide_pill(app, mode);
 }
 
 fn enabled_learnings(app: &AppHandle) -> Vec<String> {

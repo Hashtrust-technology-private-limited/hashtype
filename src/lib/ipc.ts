@@ -169,3 +169,9 @@ export const clearHistory = () =>
     mockHistory.length = 0;
     announce("history-changed");
   });
+
+// ---- permissions (macOS) ----
+
+export const accessibilityAllowed = () =>
+  call<boolean>("accessibility_allowed", {}, () => new URLSearchParams(location.search).get("ax") !== "off");
+export const openAccessibilitySettings = () => call<void>("open_accessibility_settings", {}, () => {});

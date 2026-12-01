@@ -1632,6 +1632,8 @@ name = "hashtype"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "core-foundation",
+ "core-graphics",
  "cpal",
  "enigo",
  "hound",
