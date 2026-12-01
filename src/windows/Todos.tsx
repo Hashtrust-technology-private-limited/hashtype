@@ -33,6 +33,10 @@ export function Todos() {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [now, setNow] = useState(() => new Date());
+  // null means the search box is closed.
+  const [query, setQuery] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [notice, setNotice] = useState("");
   const undoTimer = useRef<number | undefined>(undefined);
 
   const refresh = useCallback(() => void ipc.listTodos().then(setTodos), []);
@@ -54,6 +58,20 @@ export function Todos() {
   }, [todos]);
   const open = visible.filter((t) => !t.done);
   const doneToday = visible.length - open.length;
+  // Search looks through every todo, including ones done on earlier days. Open ones first.
+  const words = (query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const searching = words.length > 0;
+  const found = useMemo(() => {
+    if (words.length === 0) return [];
+    const hits = todos.filter((t) => words.every((w) => t.text.toLowerCase().includes(w)));
+    return [...hits.filter((t) => !t.done), ...hits.filter((t) => t.done)];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todos, query]);
+  /** The todos on screen, in the order the arrow keys walk them. */
+  const shown = useMemo(
+    () => (searching ? found : QUADRANTS.flatMap((q) => visible.filter((t) => t.quadrant === q.n))),
+    [searching, found, visible],
+  );
   const menuTodo = menu ? todos.find((t) => t.id === menu.id) : undefined;
 
   const remove = useCallback((todo: Todo) => {
@@ -91,11 +109,17 @@ export function Todos() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (menu) return setMenu(null);
+        if (exporting) return setExporting(false);
         if (editing) return setEditing(null);
+        if (query !== null) return setQuery(null);
         return ipc.hideWindow();
       }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        return setQuery((q) => q ?? "");
+      }
       if (e.target instanceof HTMLInputElement || menu) return;
-      const order = QUADRANTS.flatMap((q) => visible.filter((t) => t.quadrant === q.n));
+      const order = shown;
       const i = order.findIndex((t) => t.id === selected);
       const current = order[i];
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -118,7 +142,7 @@ export function Todos() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [visible, selected, askRemove, menu, editing]);
+  }, [shown, selected, askRemove, menu, editing, query, exporting]);
 
   // Clicking away closes the panel, like any menu bar popover.
   useEffect(
@@ -126,6 +150,7 @@ export function Todos() {
       ipc.onFocusChange((focused) => {
         if (focused) return;
         setMenu(null);
+        setExporting(false);
         ipc.hideWindow();
       }),
     [],
@@ -158,28 +183,116 @@ export function Todos() {
   };
   const menuDue = menu?.due;
 
+  const runExport = (format: "md" | "csv") => {
+    setExporting(false);
+    ipc
+      .exportData(format)
+      .then((name) => setNotice(`Saved to Downloads as ${name}`))
+      .catch((e) => setNotice(String(e)));
+    window.setTimeout(() => setNotice(""), 8000);
+  };
+
+  const row = (t: Todo, withQuadrant = false) => {
+    const late = !t.done && !!t.due && due.isOverdue(t.due, now);
+    return (
+      <div
+        key={t.id}
+        className={`ht-todo${t.done ? " done" : ""}${selected === t.id ? " sel" : ""}`}
+        draggable={editing?.id !== t.id && !withQuadrant}
+        onDragStart={(e) => e.dataTransfer.setData("text/plain", t.id)}
+        onClick={() => setSelected(t.id)}
+        onDoubleClick={() => setEditing({ id: t.id, text: t.text })}
+        onContextMenu={(e) => openMenu(e, t)}
+      >
+        <button
+          className="cbox"
+          role="checkbox"
+          aria-checked={t.done}
+          aria-label={t.done ? "Mark as not done" : "Mark as done"}
+          onClick={() => void ipc.updateTodo(t.id, { done: !t.done })}
+        />
+        {withQuadrant && (
+          <span className={`ht-num q${t.quadrant}`} title={QUADRANTS[t.quadrant - 1].name}>
+            {t.quadrant}
+          </span>
+        )}
+        {editing?.id === t.id ? (
+          <input
+            className="field ht-edit"
+            value={editing.text}
+            autoFocus
+            aria-label="Todo text"
+            onChange={(e) => setEditing({ id: t.id, text: e.target.value })}
+            onKeyDown={(e) => e.key === "Enter" && saveEdit()}
+            onBlur={saveEdit}
+          />
+        ) : (
+          <span>{t.text}</span>
+        )}
+        {!t.done && t.due && (
+          <span
+            className={`tag ${late ? "o" : "s"}`}
+            title={`Due ${due.dueLabel(t.due, now)}${t.repeat ? `. ${due.repeatLabel(t.repeat)}` : ""}`}
+          >
+            {t.repeat && <span aria-label={due.repeatLabel(t.repeat)}>↻</span>}
+            {late ? "Overdue" : due.dueLabel(t.due, now)}
+          </span>
+        )}
+        <button className="ht-x" aria-label="Delete todo" onClick={(e) => askRemove(t, { x: e.clientX - MENU_W, y: e.clientY })}>
+          ✕
+        </button>
+      </div>
+    );
+  };
+
   return (
     <div className="ht-panel">
       <div className="ht-ph">
         <b>Todos</b>
-        <span>{open.length} open</span>
+        <span>
+          {open.length} open ·{" "}
+          <button className="ht-link" onClick={() => setQuery(query === null ? "" : null)}>
+            {query === null ? "Search" : "Close search"}
+          </button>
+        </span>
       </div>
       <div className="ht-addrow">
         <input
           className="field"
           placeholder="Type a todo and press Enter"
           value={draft}
-          autoFocus
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
+          autoFocus
           aria-label="New todo"
         />
       </div>
-      <div className="ht-axis">
+      {query !== null && (
+        <div className="ht-addrow">
+          <input
+            className="field"
+            type="search"
+            placeholder="Search open and done todos"
+            value={query}
+            autoFocus
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search todos"
+          />
+        </div>
+      )}
+      {searching && (
+        <div className="ht-results" aria-label="Search results" aria-live="polite">
+          <p className="ht-none">
+            {found.length === 0 ? "No todo matches that." : `${found.length} found, open ones first.`}
+          </p>
+          {found.map((t) => row(t, true))}
+        </div>
+      )}
+      <div className="ht-axis" hidden={searching}>
         <span>Urgent</span>
         <span>Not urgent</span>
       </div>
-      <div className="ht-quad">
+      <div className="ht-quad" hidden={searching}>
         {QUADRANTS.map((q) => {
           const items = visible.filter((t) => t.quadrant === q.n);
           return (
@@ -205,57 +318,7 @@ export function Todos() {
                 <span>{items.filter((t) => !t.done).length}</span>
               </div>
               {items.length === 0 && <p className="ht-none">Nothing here.</p>}
-              {items.map((t) => {
-                const late = !t.done && !!t.due && due.isOverdue(t.due, now);
-                return (
-                  <div
-                    key={t.id}
-                    className={`ht-todo${t.done ? " done" : ""}${selected === t.id ? " sel" : ""}`}
-                    draggable={editing?.id !== t.id}
-                    onDragStart={(e) => e.dataTransfer.setData("text/plain", t.id)}
-                    onClick={() => setSelected(t.id)}
-                    onDoubleClick={() => setEditing({ id: t.id, text: t.text })}
-                    onContextMenu={(e) => openMenu(e, t)}
-                  >
-                    <button
-                      className="cbox"
-                      role="checkbox"
-                      aria-checked={t.done}
-                      aria-label={t.done ? "Mark as not done" : "Mark as done"}
-                      onClick={() => void ipc.updateTodo(t.id, { done: !t.done })}
-                    />
-                    {editing?.id === t.id ? (
-                      <input
-                        className="field ht-edit"
-                        value={editing.text}
-                        autoFocus
-                        aria-label="Todo text"
-                        onChange={(e) => setEditing({ id: t.id, text: e.target.value })}
-                        onKeyDown={(e) => e.key === "Enter" && saveEdit()}
-                        onBlur={saveEdit}
-                      />
-                    ) : (
-                      <span>{t.text}</span>
-                    )}
-                    {!t.done && t.due && (
-                      <span
-                        className={`tag ${late ? "o" : "s"}`}
-                        title={`Due ${due.dueLabel(t.due, now)}${t.repeat ? `. ${due.repeatLabel(t.repeat)}` : ""}`}
-                      >
-                        {t.repeat && <span aria-label={due.repeatLabel(t.repeat)}>↻</span>}
-                        {late ? "Overdue" : due.dueLabel(t.due, now)}
-                      </span>
-                    )}
-                    <button
-                      className="ht-x"
-                      aria-label="Delete todo"
-                      onClick={(e) => askRemove(t, { x: e.clientX - MENU_W, y: e.clientY })}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                );
-              })}
+              {items.map((t) => row(t))}
             </section>
           );
         })}
@@ -269,12 +332,36 @@ export function Todos() {
             </button>
           </span>
         ) : (
-          <span>Right-click a todo for its date, repeat and snooze.</span>
+          <span>{notice || "Right-click a todo for its date, repeat and snooze."}</span>
         )}
         <span>
-          <b>Done today {doneToday}</b>
+          <b>Done today {doneToday}</b> ·{" "}
+          <button className="ht-link" aria-haspopup="menu" aria-expanded={exporting} onClick={() => setExporting(!exporting)}>
+            Export
+          </button>{" "}
+          ·{" "}
+          <button className="ht-link" onClick={() => void ipc.openSettings()}>
+            Settings
+          </button>
         </span>
       </div>
+
+      {exporting && (
+        <>
+          <div className="ht-shade" onClick={() => setExporting(false)} />
+          <div className="ht-menu ht-export" role="menu">
+            <p>Export todos and learnings</p>
+            <button role="menuitem" onClick={() => runExport("md")}>
+              Markdown
+              <small>Reads like a list</small>
+            </button>
+            <button role="menuitem" onClick={() => runExport("csv")}>
+              CSV
+              <small>Opens in a spreadsheet</small>
+            </button>
+          </div>
+        </>
+      )}
 
       {menu && menuTodo && (
         <>

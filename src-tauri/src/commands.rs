@@ -257,6 +257,45 @@ pub fn skip_todo(app: AppHandle, state: State<AppState>, id: String) -> Res<()> 
     Ok(())
 }
 
+/// Saves todos and learnings to the Downloads folder as Markdown ("md") or CSV ("csv").
+/// Returns the file's name.
+#[tauri::command]
+pub fn export_data(app: AppHandle, state: State<AppState>, format: String) -> Res<String> {
+    use chrono::TimeZone;
+    let local_date = |at: u64| {
+        chrono::Local
+            .timestamp_opt(at as i64, 0)
+            .single()
+            .map(|d| d.format("%Y-%m-%d").to_string())
+            .unwrap_or_default()
+    };
+    let at = local_now();
+    let (text, extension) = {
+        let data = state.data.lock().unwrap();
+        match format.as_str() {
+            "csv" => (crate::export::csv(&data.todos, &data.learnings, &local_date), "csv"),
+            _ => (
+                crate::export::markdown(&data.todos, &data.learnings, &at.format("%Y-%m-%d").to_string(), &local_date),
+                "md",
+            ),
+        }
+    };
+    let folder = app
+        .path()
+        .download_dir()
+        .map_err(|_| "Could not find your Downloads folder.".to_string())?;
+    let name = format!("hashtype-export-{}.{extension}", at.format("%Y-%m-%d-%H%M%S"));
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    std::fs::write(folder.join(&name), text).map_err(|e| format!("Could not save the export: {e}"))?;
+    Ok(name)
+}
+
+/// Opens the settings window, for the link in the todo panel.
+#[tauri::command]
+pub fn open_settings(app: AppHandle) {
+    crate::windows::show_settings(&app);
+}
+
 // ---- learnings ----
 
 #[tauri::command]
