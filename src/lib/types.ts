@@ -57,6 +57,15 @@ export interface Learning {
   createdAt: number;
 }
 
+/** A name or term spelled the person's way. */
+export interface Term {
+  id: string;
+  word: string;
+  /** Other spellings speech-to-text may produce for it. */
+  heardAs: string[];
+  createdAt: number;
+}
+
 export type PillMode = "dictate" | "todo" | "learning";
 export interface PillEvent {
   mode: PillMode;

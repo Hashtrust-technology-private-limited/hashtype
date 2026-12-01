@@ -4,7 +4,7 @@
 use crate::{
     pipeline::Pipeline,
     schedule, shortcuts,
-    store::{local_now, now, AppState, HistoryItem, Learning, Settings, Todo},
+    store::{local_now, now, AppState, HistoryItem, Learning, Settings, Term, Todo},
 };
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -284,9 +284,15 @@ pub fn export_data(app: AppHandle, state: State<AppState>, format: String) -> Re
     let (text, extension) = {
         let data = state.data.lock().unwrap();
         match format.as_str() {
-            "csv" => (crate::export::csv(&data.todos, &data.learnings, &local_date), "csv"),
+            "csv" => (crate::export::csv(&data.todos, &data.learnings, &data.terms, &local_date), "csv"),
             _ => (
-                crate::export::markdown(&data.todos, &data.learnings, &at.format("%Y-%m-%d").to_string(), &local_date),
+                crate::export::markdown(
+                    &data.todos,
+                    &data.learnings,
+                    &data.terms,
+                    &at.format("%Y-%m-%d").to_string(),
+                    &local_date,
+                ),
                 "md",
             ),
         }
@@ -418,6 +424,39 @@ pub fn set_api_key(pipeline: State<Pipeline>, key: String) -> Res<()> {
 #[tauri::command]
 pub fn delete_api_key(pipeline: State<Pipeline>) -> Res<()> {
     pipeline.keys.delete()
+}
+
+// ---- dictionary ----
+
+#[tauri::command]
+pub fn list_terms(state: State<AppState>) -> Vec<Term> {
+    state.data.lock().unwrap().terms.clone()
+}
+
+/// `heard_as` is what was typed in the "sounds like" box: spellings separated by commas.
+#[tauri::command]
+pub fn add_term(app: AppHandle, state: State<AppState>, word: String, heard_as: Option<String>) -> Res<Term> {
+    let term = {
+        let mut data = state.data.lock().unwrap();
+        let (word, heard_as) = crate::dictionary::new_term(&data.terms, &word, heard_as.as_deref().unwrap_or(""))?;
+        let term = Term { id: Uuid::new_v4().to_string(), word, heard_as, created_at: now() };
+        data.terms.push(term.clone());
+        state.save_terms(&data)?;
+        term
+    };
+    let _ = app.emit("terms-changed", ());
+    Ok(term)
+}
+
+#[tauri::command]
+pub fn delete_term(app: AppHandle, state: State<AppState>, id: String) -> Res<()> {
+    {
+        let mut data = state.data.lock().unwrap();
+        data.terms.retain(|t| t.id != id);
+        state.save_terms(&data)?;
+    }
+    let _ = app.emit("terms-changed", ());
+    Ok(())
 }
 
 // ---- local mode ----

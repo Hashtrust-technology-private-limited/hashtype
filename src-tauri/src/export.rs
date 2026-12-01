@@ -1,7 +1,7 @@
-//! Writes todos and learnings out as Markdown or CSV, so nothing is locked in the app.
+//! Writes todos, learnings and the dictionary out as Markdown or CSV, so nothing is locked in the app.
 //! Plain functions over the data; the command in `commands.rs` picks the file.
 
-use crate::store::{Learning, Todo};
+use crate::store::{Learning, Term, Todo};
 
 const QUADRANTS: [&str; 4] = ["1 · Do", "2 · Schedule", "3 · Delegate", "4 · Limit"];
 
@@ -20,7 +20,13 @@ fn one_line(text: &str) -> String {
 }
 
 /// `date` turns a saved timestamp (seconds) into a local "YYYY-MM-DD".
-pub fn markdown(todos: &[Todo], learnings: &[Learning], today: &str, date: &dyn Fn(u64) -> String) -> String {
+pub fn markdown(
+    todos: &[Todo],
+    learnings: &[Learning],
+    terms: &[Term],
+    today: &str,
+    date: &dyn Fn(u64) -> String,
+) -> String {
     let mut out = format!("# Hashtype export\n\nExported {today}\n\n## Todos\n");
     let details = |t: &Todo| {
         let mut parts = Vec::new();
@@ -67,6 +73,17 @@ pub fn markdown(todos: &[Todo], learnings: &[Learning], today: &str, date: &dyn 
     if learnings.is_empty() {
         out.push_str("No learnings.\n");
     }
+    // Left out when empty, so exports from before the dictionary look the same.
+    if !terms.is_empty() {
+        out.push_str("\n## Dictionary\n\n");
+        for t in terms {
+            if t.heard_as.is_empty() {
+                out.push_str(&format!("- {}\n", one_line(&t.word)));
+            } else {
+                out.push_str(&format!("- {} (sounds like: {})\n", one_line(&t.word), t.heard_as.join(", ")));
+            }
+        }
+    }
     out
 }
 
@@ -82,7 +99,9 @@ fn cell(value: &str) -> String {
     }
 }
 
-pub fn csv(todos: &[Todo], learnings: &[Learning], date: &dyn Fn(u64) -> String) -> String {
+/// A dictionary term goes in a row of type "term": the word under text, and its
+/// "sounds like" spellings, separated by semicolons, under status.
+pub fn csv(todos: &[Todo], learnings: &[Learning], terms: &[Term], date: &dyn Fn(u64) -> String) -> String {
     let mut out = String::from("type,text,quadrant,status,due,repeat,created,done\r\n");
     let mut row = |cells: [&str; 8]| {
         let line: Vec<String> = cells.iter().map(|c| cell(c)).collect();
@@ -112,6 +131,9 @@ pub fn csv(todos: &[Todo], learnings: &[Learning], date: &dyn Fn(u64) -> String)
             &date(l.created_at),
             "",
         ]);
+    }
+    for t in terms {
+        row(["term", &t.word, "", &t.heard_as.join("; "), "", "", &date(t.created_at), ""]);
     }
     out
 }
@@ -148,7 +170,7 @@ mod tests {
         report.repeat = Some("weekly:mon".into());
         let todos = [todo("Call the bank", 1, false), report, todo("Pay the invoice", 1, true)];
         let learnings = [learning("Use British spelling.", true), learning("Never use exclamation marks.", false)];
-        let md = markdown(&todos, &learnings, "2026-12-01", &date);
+        let md = markdown(&todos, &learnings, &[], "2026-12-01", &date);
         assert_eq!(
             md,
             "# Hashtype export\n\nExported 2026-12-01\n\n## Todos\n\
@@ -161,27 +183,27 @@ mod tests {
 
     #[test]
     fn a_todo_with_a_quadrant_out_of_range_is_still_exported() {
-        let md = markdown(&[todo("Odd one", 9, false), todo("Zero", 0, false)], &[], "2026-12-01", &date);
+        let md = markdown(&[todo("Odd one", 9, false), todo("Zero", 0, false)], &[], &[], "2026-12-01", &date);
         assert!(md.contains("### 4 · Limit\n\n- [ ] Odd one\n"));
         assert!(md.contains("### 1 · Do\n\n- [ ] Zero\n"));
     }
 
     #[test]
     fn markdown_says_so_when_there_is_nothing() {
-        let md = markdown(&[], &[], "2026-12-01", &date);
+        let md = markdown(&[], &[], &[], "2026-12-01", &date);
         assert!(md.contains("No todos.") && md.contains("No learnings."));
     }
 
     #[test]
     fn a_todo_with_a_line_break_stays_one_list_item() {
-        let md = markdown(&[todo("Call\nthe  bank", 1, false)], &[], "2026-12-01", &date);
+        let md = markdown(&[todo("Call\nthe  bank", 1, false)], &[], &[], "2026-12-01", &date);
         assert!(md.contains("- [ ] Call the bank\n"));
     }
 
     #[test]
     fn csv_has_one_row_each_and_quotes_what_needs_it() {
         let todos = [todo("Say \"hi\", then leave", 3, false), todo("Pay the invoice", 1, true)];
-        let out = csv(&todos, &[learning("Keep emails short.", false)], &date);
+        let out = csv(&todos, &[learning("Keep emails short.", false)], &[], &date);
         let lines: Vec<&str> = out.split("\r\n").collect();
         assert_eq!(lines[0], "type,text,quadrant,status,due,repeat,created,done");
         assert_eq!(lines[1], "todo,\"Say \"\"hi\"\", then leave\",3 · Delegate,open,,,2026-12-01,");
@@ -192,8 +214,22 @@ mod tests {
 
     #[test]
     fn csv_text_cannot_act_as_a_spreadsheet_formula() {
-        let out = csv(&[todo("=HYPERLINK(\"http://x\")", 1, false), todo("-5 degrees", 1, false)], &[], &date);
+        let out = csv(&[todo("=HYPERLINK(\"http://x\")", 1, false), todo("-5 degrees", 1, false)], &[], &[], &date);
         assert!(out.contains("todo,\"'=HYPERLINK(\"\"http://x\"\")\","));
         assert!(out.contains("todo,'-5 degrees,"));
+    }
+
+    #[test]
+    fn the_dictionary_is_exported_when_it_has_terms() {
+        let terms = [
+            Term { id: "a".into(), word: "Hashtrust".into(), heard_as: vec!["hash trust".into(), "hashtrusts".into()], created_at: 1 },
+            Term { id: "b".into(), word: "Parakeet".into(), heard_as: vec![], created_at: 1 },
+        ];
+        let md = markdown(&[], &[], &terms, "2026-12-01", &date);
+        assert!(md.ends_with("\n## Dictionary\n\n- Hashtrust (sounds like: hash trust, hashtrusts)\n- Parakeet\n"));
+        let out = csv(&[], &[], &terms, &date);
+        let lines: Vec<&str> = out.split("\r\n").collect();
+        assert_eq!(lines[1], "term,Hashtrust,,hash trust; hashtrusts,,,2026-12-01,");
+        assert_eq!(lines[2], "term,Parakeet,,,,,2026-12-01,");
     }
 }

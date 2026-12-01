@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as ipc from "../lib/ipc";
 import { Mark } from "../lib/Mark";
-import type { HistoryItem, Learning, ModelStatus, Settings as SettingsData, Shortcuts } from "../lib/types";
+import type { HistoryItem, Learning, ModelStatus, Settings as SettingsData, Shortcuts, Term } from "../lib/types";
 
-type Page = "General" | "AI models" | "Learnings" | "History";
-const PAGES: Page[] = ["General", "AI models", "Learnings", "History"];
+type Page = "General" | "AI models" | "Learnings" | "Dictionary" | "History";
+const PAGES: Page[] = ["General", "AI models", "Learnings", "Dictionary", "History"];
 
 function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -144,6 +144,7 @@ export function Settings() {
           />
         )}
         {page === "Learnings" && <Learnings />}
+        {page === "Dictionary" && <Dictionary />}
         {page === "History" && <History />}
       </main>
     </div>
@@ -571,6 +572,84 @@ function Learnings() {
             Delete
           </button>
           <Switch on={l.enabled} label={`Use rule: ${l.text}`} onChange={(v) => void ipc.updateLearning(l.id, { enabled: v })} />
+        </div>
+      ))}
+    </>
+  );
+}
+
+function Dictionary() {
+  const [items, setItems] = useState<Term[]>([]);
+  const [word, setWord] = useState("");
+  const [heard, setHeard] = useState("");
+  const [error, setError] = useState("");
+  const wordInput = useRef<HTMLInputElement>(null);
+
+  const refresh = useCallback(() => void ipc.listTerms().then(setItems), []);
+  useEffect(() => {
+    refresh();
+    return ipc.on("terms-changed", refresh);
+  }, [refresh]);
+
+  const add = () => {
+    if (!word.trim()) return;
+    setError("");
+    ipc
+      .addTerm(word, heard)
+      .then(() => {
+        setWord("");
+        setHeard("");
+        wordInput.current?.focus();
+      })
+      .catch((e) => setError(String(e)));
+  };
+  const onEnter = (e: React.KeyboardEvent) => e.key === "Enter" && add();
+
+  return (
+    <>
+      <h3>Dictionary</h3>
+      <p className="ht-sub">Names and terms Hashtype should always spell your way.</p>
+      <p className="ht-group">Add a word</p>
+      <div className="ht-addrow">
+        <input
+          ref={wordInput}
+          className="field"
+          placeholder="Spelled like this, for example Hashtrust"
+          value={word}
+          aria-label="Word or name"
+          spellCheck={false}
+          onChange={(e) => setWord(e.target.value)}
+          onKeyDown={onEnter}
+        />
+        <input
+          className="field"
+          placeholder="Sounds like (optional)"
+          value={heard}
+          aria-label="Sounds like"
+          spellCheck={false}
+          onChange={(e) => setHeard(e.target.value)}
+          onKeyDown={onEnter}
+        />
+        <button className="btn dk compact" onClick={add} disabled={!word.trim()}>
+          Add
+        </button>
+      </div>
+      <p className="ht-note">
+        If a word keeps coming out wrong, put the wrong spelling under Sounds like, with commas between several. Hashtype
+        replaces it every time, even with cleanup switched off.
+      </p>
+      {error && <p className="ht-warn">{error}</p>}
+      <p className="ht-group">Your words</p>
+      {items.length === 0 && <div className="ht-empty">No words yet.</div>}
+      {items.map((t) => (
+        <div key={t.id} className="ht-lrow">
+          <span>
+            {t.word}
+            {t.heardAs.length > 0 && <small className="ht-heard">Sounds like: {t.heardAs.join(", ")}</small>}
+          </span>
+          <button className="ht-link" aria-label={`Delete ${t.word}`} onClick={() => void ipc.deleteTerm(t.id)}>
+            Delete
+          </button>
         </div>
       ))}
     </>

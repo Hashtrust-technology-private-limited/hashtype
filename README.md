@@ -12,6 +12,7 @@ Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MI
 - **Clean up what you said.** Filler words, false starts and corrections are removed, and punctuation is added.
 - **Voice todos.** A second shortcut saves a todo. Todos sit in four quadrants (Do, Schedule, Delegate, Limit) and open from the menu bar or tray. Hashtype also adds a todo when you commit to something while dictating.
 - **Learnings.** A third shortcut teaches a style rule, such as "never use exclamation marks", that Hashtype follows from then on.
+- **Dictionary.** Add names and terms once and Hashtype spells them your way. Give a word the wrong spellings it tends to come out as, and they are replaced every time.
 - **Cloud or local.** Cloud uses Groq with your own API key. Local runs NVIDIA's Parakeet v3 speech model on your computer, so your voice never leaves it. Cleanup in local mode is optional and goes to the address you choose: Ollama on your computer by default, which keeps the text there too.
 
 ## What works today
@@ -30,6 +31,7 @@ Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MI
 | Sounds for start, stop, typed, saved and errors, in three sets (soft, wood, glass) | Built, in testing |
 | Due dates, repeating todos, reminders, snooze and a morning summary | Built, in testing |
 | Todo search (open and done), and export of todos and learnings to Markdown or CSV | Built, in testing |
+| Dictionary of names and terms, used by speech-to-text, cleanup and a direct spelling fix | Built, in testing |
 | Staying silent in Do Not Disturb or Focus | Not built yet |
 
 ## Shortcuts
@@ -73,7 +75,7 @@ Parakeet v3 understands English and 24 other European languages. Without a clean
 2. Core loop on macOS with cloud speech-to-text and cleanup (this stage)
 3. Cleanup quality test set
 4. Local mode (built, in testing)
-5. Polish: Do Not Disturb, a dictionary of names and terms (learnings, voice todos, sounds, reminders, repeating todos, search and export are built)
+5. Polish: Do Not Disturb (learnings, voice todos, sounds, reminders, repeating todos, search, export and the dictionary are built)
 6. macOS public release
 7. Windows
 8. Linux

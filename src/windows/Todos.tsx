@@ -356,7 +356,7 @@ export function Todos() {
         <>
           <div className="ht-shade" onClick={() => setExporting(false)} />
           <div className="ht-menu ht-export" role="menu">
-            <p>Export todos and learnings</p>
+            <p>Export todos, learnings and dictionary</p>
             <button role="menuitem" onClick={() => runExport("md")}>
               Markdown
               <small>Reads like a list</small>
