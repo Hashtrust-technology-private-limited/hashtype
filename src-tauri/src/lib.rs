@@ -79,6 +79,11 @@ pub fn run() {
             app.manage(shortcuts::Registered::default());
             app.manage(pipeline::Pipeline::new());
             app.manage(local::Local::default());
+            // The windows are made here, after everything they ask for exists. Made any
+            // earlier, a page on Windows can call a command before setup has run.
+            for window in &app.config().app.windows {
+                tauri::WebviewWindowBuilder::from_config(handle, window)?.build()?;
+            }
             tray::build(handle)?;
             shortcuts::register_all(handle);
             #[cfg(target_os = "macos")]

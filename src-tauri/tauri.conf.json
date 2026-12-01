@@ -14,6 +14,7 @@
     "windows": [
       {
         "label": "settings",
+        "create": false,
         "title": "Hashtype settings",
         "width": 760,
         "height": 640,
@@ -23,6 +24,7 @@
       },
       {
         "label": "todos",
+        "create": false,
         "title": "Hashtype todos",
         "width": 620,
         "height": 560,
@@ -34,6 +36,7 @@
       },
       {
         "label": "pill",
+        "create": false,
         "title": "Hashtype",
         "width": 360,
         "height": 84,
