@@ -13,6 +13,8 @@ mod export;
 mod eval;
 mod groq;
 mod hotkey;
+#[cfg(target_os = "linux")]
+mod hotkey_linux;
 #[cfg(target_os = "macos")]
 mod hotkey_mac;
 #[cfg(target_os = "windows")]
@@ -88,6 +90,11 @@ pub fn run() {
             shortcuts::register_all(handle);
             #[cfg(target_os = "macos")]
             hotkey_mac::start(
+                handle.clone(),
+                handle.state::<shortcuts::Registered>().single_key.clone(),
+            );
+            #[cfg(target_os = "linux")]
+            hotkey_linux::start(
                 handle.clone(),
                 handle.state::<shortcuts::Registered>().single_key.clone(),
             );

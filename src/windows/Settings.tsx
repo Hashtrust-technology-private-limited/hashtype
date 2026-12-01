@@ -3,7 +3,7 @@ import * as ipc from "../lib/ipc";
 import { Mark } from "../lib/Mark";
 import type { HistoryItem, Learning, ModelStatus, Settings as SettingsData, Shortcuts, Term } from "../lib/types";
 
-// The keyboard watcher behind single-key shortcuts exists on macOS and Windows.
+// Single-key shortcuts work on macOS and Windows, and for dictate alone on Linux under X11.
 const onMac = /Mac/i.test(navigator.userAgent);
 const onLinux = !onMac && !/Windows/i.test(navigator.userAgent);
 const singleKeys = onMac
@@ -201,7 +201,10 @@ function General({ settings, save }: PageProps) {
         </Row>
       ))}
       {onLinux ? (
-        <p className="ht-note">Type a combination such as Alt+Shift+D.</p>
+        <p className="ht-note">
+          Type a combination such as Alt+Shift+D. In an X11 session dictate can also be one key alone: {singleKeys}.
+          Tap it twice to keep listening hands-free, and press it again to finish. Esc cancels.
+        </p>
       ) : (
         <p className="ht-note">
           Type a combination such as Alt+Shift+D, or use one key alone: {singleKeys} to dictate, and that key
