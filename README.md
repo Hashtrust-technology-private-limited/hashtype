@@ -127,7 +127,7 @@ The workflow can also be started by hand from the Actions tab to get the disk im
 
 ### Signing on macOS
 
-Without signing secrets the app is ad-hoc signed. It runs, but macOS warns that it cannot check the developer, and the person has to allow it under System Settings → Privacy & Security. To ship an app that opens without a warning, join the Apple Developer Program, create a "Developer ID Application" certificate, and add these repository secrets (Settings → Secrets and variables → Actions):
+Without signing secrets the app is ad-hoc signed. It runs, but macOS warns that it cannot check the developer, and the person has to allow it under System Settings → Privacy & Security. To ship an app that opens without a warning, join the Apple Developer Program, create a "Developer ID Application" certificate, and add these secrets to an environment named `release` (Settings → Environments → New environment). Limit that environment to tags matching `v*` under "Deployment branches and tags", so that only a release build can read them:
 
 | Secret | What it is |
 | --- | --- |

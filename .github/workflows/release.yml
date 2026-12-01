@@ -33,6 +33,8 @@ jobs:
             name: Intel
     name: Mac (${{ matrix.name }})
     runs-on: macos-latest
+    # Holds the signing secrets. Empty on a pull request, which means no environment.
+    environment: ${{ github.event_name != 'pull_request' && 'release' || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -66,9 +68,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Only on a tag or a manual run, never on a pull request: secrets stay out of
-      # builds of code that has not been merged.
-      - name: Choose how to sign
+      # The step that reads the signing secrets does not exist on a pull request run,
+      # and the secrets live in the "release" environment, which pull requests never
+      # enter. Code that has not been merged cannot reach them.
+      - name: Use the Developer ID certificate
+        if: github.event_name != 'pull_request'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -77,21 +81,24 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" != "pull_request" ] && [ -n "$APPLE_CERTIFICATE" ]; then
-            echo "Signing with the Developer ID certificate."
-            for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY; do
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "No certificate is set up."
+            exit 0
+          fi
+          echo "Signing with the Developer ID certificate."
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY; do
+            echo "$name=${!name}" >> "$GITHUB_ENV"
+          done
+          if [ -n "$APPLE_ID" ]; then
+            echo "The app will be notarised."
+            for name in APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
               echo "$name=${!name}" >> "$GITHUB_ENV"
             done
-            if [ -n "$APPLE_ID" ]; then
-              echo "The app will be notarised."
-              for name in APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
-                echo "$name=${!name}" >> "$GITHUB_ENV"
-              done
-            fi
-          else
-            echo "No certificate: signing ad hoc."
-            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
           fi
+
+      - name: Sign ad hoc when there is no certificate
+        if: env.APPLE_SIGNING_IDENTITY == ''
+        run: echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
 
       - name: Build the app and its disk image
         run: pnpm tauri build --target ${{ matrix.target }} --bundles app,dmg
