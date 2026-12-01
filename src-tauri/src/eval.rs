@@ -10,7 +10,8 @@
 //!   (default `http://localhost:11434/v1`), named by `HASHTYPE_EVAL_MODEL`.
 //!
 //! `HASHTYPE_EVAL_MODEL` also picks the Groq model. `HASHTYPE_EVAL_ONLY` runs only the
-//! cases whose name contains it. `HASHTYPE_EVAL_PAUSE_MS` is the wait between requests.
+//! cases whose name contains it. `HASHTYPE_EVAL_RUNS` runs every case that many times and
+//! fails it if any run fails. `HASHTYPE_EVAL_PAUSE_MS` is the wait between requests.
 
 use std::time::Duration;
 
@@ -398,6 +399,7 @@ fn cleanup_quality() {
         .map(Duration::from_millis)
         .unwrap_or(pause);
     let only = env("HASHTYPE_EVAL_ONLY");
+    let runs: usize = env("HASHTYPE_EVAL_RUNS").and_then(|n| n.parse().ok()).unwrap_or(1).max(1);
     let suite = suite();
     let client = groq::client();
     let cases: Vec<&Case> = suite
@@ -409,32 +411,40 @@ fn cleanup_quality() {
     let mut failed = Vec::new();
     println!("\nCleanup quality with {} ({})\n", llm.model, llm.name);
     for case in &cases {
-        let mut result = Err(String::new());
-        // One more try after a wait: a rate limit or a slow first load is not a wrong answer.
-        for attempt in 0..2 {
-            if attempt > 0 {
-                std::thread::sleep(Duration::from_secs(20));
-            }
-            result = tauri::async_runtime::block_on(run_case(&client, &llm, case, suite.now()));
-            if result.is_ok() {
-                break;
-            }
-        }
-        match result {
-            Ok((_, problems)) if problems.is_empty() => println!("ok    {}", case.name),
-            Ok((shown, problems)) => {
-                println!("FAIL  {}\n      said: {}\n      got:  {shown}", case.name, case.raw);
-                for p in &problems {
-                    println!("      - {p}");
+        // Each failed run: what the model wrote and what was wrong with it.
+        let mut bad: Vec<(String, Vec<String>)> = Vec::new();
+        for _ in 0..runs {
+            let mut result = Err(String::new());
+            // One more try after a wait: a rate limit or a slow first load is not a wrong answer.
+            for attempt in 0..2 {
+                if attempt > 0 {
+                    std::thread::sleep(Duration::from_secs(20));
                 }
-                failed.push(case.name.as_str());
+                result = tauri::async_runtime::block_on(run_case(&client, &llm, case, suite.now()));
+                if result.is_ok() {
+                    break;
+                }
             }
-            Err(e) => {
-                println!("ERROR {}\n      {e}", case.name);
-                failed.push(case.name.as_str());
+            match result {
+                Ok((_, problems)) if problems.is_empty() => {}
+                Ok(wrong) => bad.push(wrong),
+                Err(e) => bad.push((String::new(), vec![format!("error: {e}")])),
+            }
+            std::thread::sleep(pause);
+        }
+        if bad.is_empty() {
+            println!("ok    {}", case.name);
+            continue;
+        }
+        let count = if runs > 1 { format!(" ({} of {runs} runs)", bad.len()) } else { String::new() };
+        println!("FAIL  {}{count}\n      said: {}", case.name, case.raw);
+        for (shown, problems) in &bad {
+            println!("      got:  {shown}");
+            for p in problems {
+                println!("      - {p}");
             }
         }
-        std::thread::sleep(pause);
+        failed.push(case.name.as_str());
     }
     println!("\n{} of {} passed\n", cases.len() - failed.len(), cases.len());
     assert!(failed.is_empty(), "{} of {} cases failed: {failed:?}", failed.len(), cases.len());

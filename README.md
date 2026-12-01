@@ -107,7 +107,7 @@ HASHTYPE_EVAL=groq cargo test cleanup_quality -- --nocapture
 HASHTYPE_EVAL=local HASHTYPE_EVAL_MODEL=llama3.2 cargo test cleanup_quality -- --nocapture
 ```
 
-`HASHTYPE_EVAL_MODEL` also picks the Groq model, `HASHTYPE_EVAL_URL` the local address (default `http://localhost:11434/v1`) and `HASHTYPE_EVAL_ONLY` runs only the cases whose name contains it. Run it after changing a prompt in `groq.rs` or when trying a new model. Models do not answer the same way every time, so run a failing case again before changing anything. To add a case, add an entry to `cases.json`.
+`HASHTYPE_EVAL_MODEL` also picks the Groq model, `HASHTYPE_EVAL_URL` the local address (default `http://localhost:11434/v1`) and `HASHTYPE_EVAL_ONLY` runs only the cases whose name contains it. `HASHTYPE_EVAL_RUNS=5` runs each case five times and fails it if any run fails. Run it after changing a prompt in `groq.rs` or when trying a new model. Models do not answer the same way every time, so run a failing case several times before changing anything. To add a case, add an entry to `cases.json`.
 
 ## How the code is laid out
 
