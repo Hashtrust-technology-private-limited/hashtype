@@ -391,6 +391,14 @@ jobs:
             echo "There is already a release for $tag. Delete its draft, or raise the version." >&2
             exit 1
           fi
+          # A tag of that name left on another commit would win over --target, and the
+          # downloads would be published against code they were not built from.
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2> /dev/null || true)
+          if [ -n "$tagged" ] && [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "The tag $tag is already on commit $tagged, not on $GITHUB_SHA, which this run built." >&2
+            echo "Delete that tag, or raise the version." >&2
+            exit 1
+          fi
           gh release create "$tag" "${downloads[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
