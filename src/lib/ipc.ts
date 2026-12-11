@@ -128,7 +128,7 @@ export const updateStatus = () => call<UpdateStatus>("update_status", {}, () => 
 export const checkForUpdate = () =>
   call<UpdateStatus>("check_for_update", {}, () => ({ ...mockUpdate, state: "available", version: "0.2.0" }));
 
-/** Installs the new version and restarts. Comes back only if that failed. */
+/** Installs the new version and restarts. Comes back if nothing is newer, or if that failed. */
 export const installUpdate = () => call<void>("install_update", {}, () => {});
 
 export const shortcutProblems = () => call<string[]>("shortcut_problems", {}, () => []);

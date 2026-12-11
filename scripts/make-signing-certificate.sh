@@ -4,12 +4,16 @@
 # release signed with this certificate counts as the same app, so the Accessibility and
 # Microphone permissions carry over from one version to the next.
 #
-# Usage: make-signing-certificate.sh <out.p12> <password> [name]
+# Usage: P12_PASSWORD=<password> make-signing-certificate.sh <out.p12> [name]
+#
+# The password comes in the environment so that it never shows in a list of processes.
 set -euo pipefail
+umask 077
 
 out=${1:?Where to write the .p12 file}
-password=${2:?The password to protect it with}
-name=${3:-Hashtype (Hashtrust, self-signed)}
+name=${2:-Hashtype (Hashtrust, self-signed)}
+: "${P12_PASSWORD:?Set P12_PASSWORD to the password that protects the .p12 file}"
+export P12_PASSWORD
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -25,14 +29,17 @@ keyUsage = critical,digitalSignature
 extendedKeyUsage = critical,codeSigning
 CNF
 
-openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+# openssl draws a progress line while it makes the key. Keep it for when something fails.
+if ! openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
   -subj "/CN=$name" -config "$work/openssl.cnf" \
-  -keyout "$work/key.pem" -out "$work/cert.pem" 2>/dev/null
+  -keyout "$work/key.pem" -out "$work/cert.pem" 2> "$work/req.log"; then
+  cat "$work/req.log" >&2
+  exit 1
+fi
 
 # The older ciphers are the ones the macOS keychain can read from every OpenSSL version.
 openssl pkcs12 -export -name "$name" \
   -inkey "$work/key.pem" -in "$work/cert.pem" \
   -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 \
-  -passout "pass:$password" -out "$out"
-chmod 600 "$out"
+  -passout env:P12_PASSWORD -out "$out"
 echo "Made the certificate \"$name\", good for ten years: $out"

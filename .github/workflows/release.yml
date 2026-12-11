@@ -76,10 +76,11 @@ jobs:
       # A pull request signs with a throwaway certificate instead, so that signing with
       # a certificate of our own is tried out before a release depends on it.
       - name: Build the app and its disk image
+        # Named so that a failure on the left of a pipe stops the step.
+        shell: bash
         env:
           CERTIFICATE: ${{ github.event_name != 'pull_request' && secrets.APPLE_CERTIFICATE || '' }}
           CERTIFICATE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          SIGNING_IDENTITY: ${{ github.event_name != 'pull_request' && secrets.APPLE_SIGNING_IDENTITY || '' }}
           NOTARY_APPLE_ID: ${{ github.event_name != 'pull_request' && secrets.APPLE_ID || '' }}
           NOTARY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.APPLE_PASSWORD || '' }}
           NOTARY_TEAM_ID: ${{ github.event_name != 'pull_request' && secrets.APPLE_TEAM_ID || '' }}
@@ -89,13 +90,14 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             echo "Pull request: signing with a throwaway certificate."
             export CERTIFICATE_PASSWORD=throwaway
-            scripts/make-signing-certificate.sh "$RUNNER_TEMP/throwaway.p12" "$CERTIFICATE_PASSWORD" "Hashtype pull request"
+            P12_PASSWORD="$CERTIFICATE_PASSWORD" scripts/make-signing-certificate.sh "$RUNNER_TEMP/throwaway.p12" "Hashtype pull request"
             CERTIFICATE=$(base64 < "$RUNNER_TEMP/throwaway.p12" | tr -d '\n')
           fi
           if [ -n "$CERTIFICATE" ]; then
             export CERTIFICATE
-            identity=$(.github/scripts/import-certificate.sh | tail -n 1)
-            export APPLE_SIGNING_IDENTITY="${SIGNING_IDENTITY:-$identity}"
+            # The identity is read from the certificate itself, so there is no name to keep in step.
+            APPLE_SIGNING_IDENTITY=$(.github/scripts/import-certificate.sh | tail -n 1)
+            export APPLE_SIGNING_IDENTITY
             echo "Signing with the certificate."
             if [ -n "$NOTARY_APPLE_ID" ]; then
               echo "The app will be notarised."
@@ -107,7 +109,7 @@ jobs:
             echo "No certificate: signing ad hoc."
             export APPLE_SIGNING_IDENTITY="-"
           fi
-          unset CERTIFICATE CERTIFICATE_PASSWORD SIGNING_IDENTITY NOTARY_APPLE_ID NOTARY_PASSWORD NOTARY_TEAM_ID
+          unset CERTIFICATE CERTIFICATE_PASSWORD NOTARY_APPLE_ID NOTARY_PASSWORD NOTARY_TEAM_ID
           .github/scripts/build.sh --target aarch64-apple-darwin --bundles app,dmg
 
       # The "designated requirement" is what macOS remembers permissions by. Signed with

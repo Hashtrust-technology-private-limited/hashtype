@@ -112,8 +112,8 @@ pub fn run() {
                 local::warm(handle);
             }
             // Show a window on launch so it is clear the app has started. It carries on
-            // in the menu bar or tray after the window is closed. Not after an update
-            // that installed itself in the background, which should go unnoticed.
+            // in the menu bar or tray after the window is closed. An update that
+            // installed itself in the background opens no window.
             if updates::launched(handle) != (updates::Launch::Updated { quiet: true }) {
                 windows::show_settings(handle);
             }

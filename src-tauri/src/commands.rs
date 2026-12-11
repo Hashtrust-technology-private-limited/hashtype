@@ -523,7 +523,7 @@ pub async fn check_for_update(app: AppHandle) -> crate::updates::Status {
     crate::updates::check_now(&app).await
 }
 
-/// Installs the newer version and restarts. Comes back only if that failed.
+/// Installs the newer version and restarts. Comes back if nothing is newer, or if that failed.
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Res<()> {
     crate::updates::install_now(&app).await

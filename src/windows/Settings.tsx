@@ -19,12 +19,13 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
   );
 }
 
-function Row({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+// `live` has screen readers announce the hint when it changes.
+function Row({ title, hint, live, children }: { title: string; hint?: string; live?: boolean; children: React.ReactNode }) {
   return (
     <div className="ht-set">
       <div>
         {title}
-        {hint && <small>{hint}</small>}
+        {hint && <small role={live ? "status" : undefined}>{hint}</small>}
       </div>
       {children}
     </div>
@@ -345,15 +346,17 @@ function Updates({ settings, save }: PageProps) {
         <Row
           title="Update automatically"
           hint={
-            update.asksPassword
-              ? "Looks for a new version a few times a day and tells you when there is one"
-              : "Looks for a new version a few times a day and installs it while Hashtype's windows are closed"
+            !settings.autoUpdate
+              ? "Off. Hashtype looks for a new version only when you press Check for updates"
+              : update.asksPassword
+                ? "Looks for a new version a few times a day and tells you when there is one"
+                : "Looks for a new version a few times a day and installs it while Hashtype's windows are closed"
           }
         >
           <Switch on={settings.autoUpdate} label="Update automatically" onChange={(v) => save({ ...settings, autoUpdate: v })} />
         </Row>
       )}
-      <Row title={`Version ${update.current}`} hint={updateHint(update)}>
+      <Row title={`Version ${update.current}`} hint={updateHint(update)} live>
         {update.state !== "off" &&
           (canInstall ? (
             <button className="ht-link" onClick={() => void ipc.installUpdate().catch(() => {})}>

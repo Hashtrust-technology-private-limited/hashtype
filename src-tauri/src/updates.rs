@@ -130,20 +130,28 @@ async fn look(app: &AppHandle) -> Result<Option<Update>, String> {
     match &found {
         Ok(Some(update)) => set(app, "available", Some(update.version.clone()), None),
         Ok(None) => set(app, "current", None, None),
-        Err(e) => set(app, "error", None, Some(plain(e))),
+        Err(e) => set(app, "error", None, Some(plain(e, "look for updates"))),
     }
     found
 }
 
-/// A sentence a person can act on, in place of the library's wording.
-fn plain(error: &str) -> String {
+/// A sentence a person can act on, in place of the library's wording. `doing` is what
+/// was being tried: "look for updates" or "install the update".
+fn plain(error: &str, doing: &str) -> String {
     let lower = error.to_lowercase();
-    if lower.contains("signature") || lower.contains("minisign") {
+    let has = |words: &[&str]| words.iter().any(|w| lower.contains(w));
+    if has(&["signature", "minisign"]) {
         "The update could not be verified, so it was not installed.".into()
-    } else if lower.contains("permission") || lower.contains("read-only") || lower.contains("mount point") {
-        "Hashtype could not replace itself where it is installed. Move it to your Applications folder, or download the new version.".into()
+    } else if has(&["permission", "read-only", "mount point"]) {
+        if cfg!(target_os = "macos") {
+            "Hashtype could not replace itself where it is installed. Move it to your Applications folder, or download the new version from GitHub.".into()
+        } else {
+            "Hashtype could not replace itself where it is installed. Download the new version from GitHub.".into()
+        }
+    } else if has(&["sending request", "connect", "dns", "timed out", "timeout", "network"]) {
+        format!("Could not reach GitHub to {doing}. Check your connection and try again.")
     } else {
-        "Could not reach GitHub to look for updates. Check your connection and try again.".into()
+        format!("Could not {doing}. Try again, or download the new version from GitHub.")
     }
 }
 
@@ -159,22 +167,48 @@ fn marker_path(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|dir| dir.join(MARKER))
 }
 
+/// A new version, and its download once that has been fetched and verified.
+struct Found {
+    update: Update,
+    bytes: Option<Vec<u8>>,
+}
+
+fn failed(app: &AppHandle, update: &Update, error: &str) -> String {
+    let error = plain(error, "install the update");
+    set(app, "error", Some(update.version.clone()), Some(error.clone()));
+    error
+}
+
 /// Downloads the update, installs it and restarts into it. On Windows the installer
 /// closes Hashtype and opens it again; elsewhere Hashtype restarts itself.
-async fn install(app: &AppHandle, update: Update, quiet: bool) -> Result<(), String> {
-    set(app, "installing", Some(update.version.clone()), None);
+///
+/// A quiet install never restarts Hashtype while it is in use. If it came into use
+/// during the download, the update is handed back, download included, for a later try.
+async fn install(app: &AppHandle, mut found: Found, quiet: bool) -> Result<Option<Found>, String> {
+    let version = found.update.version.clone();
+    set(app, "installing", Some(version.clone()), None);
+    let bytes = match found.bytes.take() {
+        Some(bytes) => bytes,
+        None => match found.update.download(|_, _| {}, || {}).await {
+            Ok(bytes) => bytes,
+            Err(e) => return Err(failed(app, &found.update, &e.to_string())),
+        },
+    };
+    if quiet && in_use(app) {
+        set(app, "available", Some(version), None);
+        found.bytes = Some(bytes);
+        return Ok(Some(found));
+    }
     let marker = marker_path(app);
     if let Some(path) = &marker {
-        let note = Marker { from: update.current_version.clone(), quiet };
+        let note = Marker { from: found.update.current_version.clone(), quiet };
         let _ = std::fs::write(path, serde_json::to_string(&note).unwrap_or_default());
     }
-    if let Err(e) = update.download_and_install(|_, _| {}, || {}).await {
+    if let Err(e) = found.update.install(&bytes) {
         if let Some(path) = &marker {
             let _ = std::fs::remove_file(path);
         }
-        let error = plain(&e.to_string());
-        set(app, "error", Some(update.version.clone()), Some(error.clone()));
-        return Err(error);
+        return Err(failed(app, &found.update, &e.to_string()));
     }
     app.restart();
 }
@@ -237,29 +271,44 @@ pub fn start(app: AppHandle) {
         tokio::time::sleep(FIRST_LOOK).await;
         let mut looked: Option<Instant> = None;
         // A new version that is waiting for Hashtype to be out of use.
-        let mut waiting: Option<Update> = None;
+        let mut waiting: Option<Found> = None;
         // The version the person has already been told about.
         let mut told: Option<String> = None;
         loop {
             if automatic(&app) {
                 let updates = app.state::<Updates>();
                 if let Some(_turn) = Turn::take(&updates.running) {
-                    let due = looked.is_none_or(|at| at.elapsed() >= LOOK_EVERY);
-                    if waiting.is_none() && due {
+                    // Also while a version is waiting, in case a newer one has come out.
+                    if looked.is_none_or(|at| at.elapsed() >= LOOK_EVERY) {
                         looked = Some(Instant::now());
-                        waiting = look(&app).await.ok().flatten();
+                        match look(&app).await {
+                            Ok(Some(update)) => {
+                                let same = waiting.as_ref().is_some_and(|w| w.update.version == update.version);
+                                if !same {
+                                    waiting = Some(Found { update, bytes: None });
+                                }
+                            }
+                            Ok(None) => waiting = None,
+                            // Could not ask this time: what is waiting still stands.
+                            Err(_) => {}
+                        }
                     }
-                    if let Some(update) = waiting.take() {
+                    // The switch may have been turned off while GitHub was being asked.
+                    if !automatic(&app) {
+                        waiting = None;
+                    }
+                    if let Some(found) = waiting.take() {
+                        let version = found.update.version.clone();
                         if !installs_quietly() {
-                            if told.as_deref() != Some(update.version.as_str()) {
-                                notify(&app, &format!("Version {} is available. Open Settings to install it.", update.version));
-                                told = Some(update.version.clone());
+                            if told.as_deref() != Some(version.as_str()) {
+                                notify(&app, &format!("Version {version} is available. Open Settings to install it."));
+                                told = Some(version);
                             }
                         } else if in_use(&app) {
-                            waiting = Some(update);
+                            waiting = Some(found);
                         } else {
                             // On success this does not come back: the app restarts.
-                            let _ = install(&app, update, true).await;
+                            waiting = install(&app, found, true).await.ok().flatten();
                         }
                     }
                 };
@@ -282,7 +331,7 @@ pub async fn check_now(app: &AppHandle) -> Status {
     updates.status()
 }
 
-/// "Install and restart" in Settings. Comes back only if the update failed.
+/// "Install and restart" in Settings. Comes back if nothing is newer, or if the update failed.
 pub async fn install_now(app: &AppHandle) -> Result<(), String> {
     let updates = app.state::<Updates>();
     if !set_up(app) {
@@ -291,8 +340,8 @@ pub async fn install_now(app: &AppHandle) -> Result<(), String> {
     let Some(_turn) = Turn::take(&updates.running) else {
         return Err("An update is already under way.".into());
     };
-    match look(app).await.map_err(|e| plain(&e))? {
-        Some(update) => install(app, update, false).await,
+    match look(app).await.map_err(|e| plain(&e, "look for updates"))? {
+        Some(update) => install(app, Found { update, bytes: None }, false).await.map(|_| ()),
         None => Ok(()),
     }
 }
@@ -336,8 +385,12 @@ mod tests {
 
     #[test]
     fn errors_are_put_in_plain_words() {
-        assert!(plain("The signature verification failed").contains("could not be verified"));
-        assert!(plain("Permission denied (os error 13)").contains("Applications"));
-        assert!(plain("error sending request").contains("GitHub"));
+        let doing = "install the update";
+        assert!(plain("The signature verification failed", doing).contains("could not be verified"));
+        assert!(plain("Permission denied (os error 13)", doing).contains("where it is installed"));
+        assert!(plain("error sending request", "look for updates").contains("Could not reach GitHub to look for updates"));
+        // Anything else is not blamed on the connection.
+        let other = plain("pkexec exited with status 126", doing);
+        assert!(other.starts_with("Could not install the update.") && !other.contains("connection"));
     }
 }

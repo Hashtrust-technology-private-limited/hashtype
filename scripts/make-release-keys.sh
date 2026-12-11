@@ -10,9 +10,11 @@
 #
 # Usage: scripts/make-release-keys.sh [--github] [folder]
 #   --github   also create the "release" environment on GitHub and store the secrets
-#              there, using the gh command line tool
+#              there, using the gh command line tool. If the folder already holds keys,
+#              those are stored and no new ones are made.
 #   folder     where to keep the keys (default: ~/hashtype-release-keys)
 set -euo pipefail
+umask 077
 
 github=false
 if [ "${1:-}" = "--github" ]; then
@@ -23,23 +25,32 @@ out=${1:-$HOME/hashtype-release-keys}
 root=$(cd "$(dirname "$0")/.." && pwd)
 repo=Hashtrust-technology-private-limited/hashtype
 
-if [ -e "$out/certificate.p12" ] || [ -e "$out/updater.key" ]; then
-  echo "There are already keys in $out. Making new ones would break updates for everyone" >&2
-  echo "who has Hashtype installed, so nothing was changed." >&2
-  exit 1
-fi
 mkdir -p "$out"
 chmod 700 "$out"
+# As a full path, so it means the same folder from wherever a command runs.
+out=$(cd "$out" && pwd)
 
-certificate_password=$(openssl rand -hex 24)
-updater_password=$(openssl rand -hex 24)
-(umask 077
- printf '%s\n' "$certificate_password" > "$out/certificate-password.txt"
- printf '%s\n' "$updater_password" > "$out/updater-key-password.txt")
-
-"$root/scripts/make-signing-certificate.sh" "$out/certificate.p12" "$certificate_password"
-(cd "$root" && pnpm tauri signer generate --ci -p "$updater_password" -w "$out/updater.key" > /dev/null)
-chmod 600 "$out/updater.key"
+if [ -e "$out/certificate.p12" ] || [ -e "$out/updater.key" ]; then
+  if ! $github; then
+    echo "There are already keys in $out. Making new ones would break updates for everyone" >&2
+    echo "who has Hashtype installed, so nothing was changed. To store these keys on GitHub," >&2
+    echo "run this again with --github." >&2
+    exit 1
+  fi
+  for file in certificate.p12 certificate-password.txt updater.key updater.key.pub updater-key-password.txt; do
+    if [ ! -s "$out/$file" ]; then
+      echo "$out holds some keys but not $file, so nothing was changed." >&2
+      exit 1
+    fi
+  done
+  echo "Using the keys already in $out."
+else
+  openssl rand -hex 24 > "$out/certificate-password.txt"
+  openssl rand -hex 24 > "$out/updater-key-password.txt"
+  P12_PASSWORD=$(cat "$out/certificate-password.txt") "$root/scripts/make-signing-certificate.sh" "$out/certificate.p12"
+  (cd "$root" && pnpm tauri signer generate --ci -p "$(cat "$out/updater-key-password.txt")" -w "$out/updater.key" > /dev/null)
+  chmod 600 "$out/updater.key"
+fi
 public_key=$(cat "$out/updater.key.pub")
 
 # The public half goes into the app, so it can check an update before installing it.
@@ -53,22 +64,30 @@ node -e '
 
 if $github; then
   # Only a release build may read the secrets: a tag like v0.1.0, or the Release
-  # workflow started by hand on main.
+  # workflow started by hand on main. The limits go on before any secret does, and
+  # a limit that cannot be set stops the script.
+  policies="repos/$repo/environments/release/deployment-branch-policies"
   gh api -X PUT "repos/$repo/environments/release" \
     -F "deployment_branch_policy[protected_branches]=false" \
     -F "deployment_branch_policy[custom_branch_policies]=true" > /dev/null
-  gh api -X POST "repos/$repo/environments/release/deployment-branch-policies" -f name=main -f type=branch > /dev/null || true
-  gh api -X POST "repos/$repo/environments/release/deployment-branch-policies" -f "name=v*" -f type=tag > /dev/null || true
+  existing=$(gh api "$policies" --jq '.branch_policies[] | "\(.type // "branch") \(.name)"')
+  allow() {
+    if ! grep -qxF "$1 $2" <<< "$existing"; then
+      gh api -X POST "$policies" -f "name=$2" -f "type=$1" > /dev/null
+    fi
+  }
+  allow branch main
+  allow tag "v*"
   base64 < "$out/certificate.p12" | tr -d '\n' | gh secret set APPLE_CERTIFICATE --env release --repo "$repo"
-  gh secret set APPLE_CERTIFICATE_PASSWORD --env release --repo "$repo" --body "$certificate_password"
+  tr -d '\n' < "$out/certificate-password.txt" | gh secret set APPLE_CERTIFICATE_PASSWORD --env release --repo "$repo"
   gh secret set TAURI_SIGNING_PRIVATE_KEY --env release --repo "$repo" < "$out/updater.key"
-  gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --env release --repo "$repo" --body "$updater_password"
+  tr -d '\n' < "$out/updater-key-password.txt" | gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --env release --repo "$repo"
   echo "Stored four secrets in the \"release\" environment of $repo."
 else
   cat <<NOTE
 
 Add these four secrets to an environment named "release" on GitHub
-(Settings, Environments), or run this script again with --github on a new folder:
+(Settings, Environments), or run this script again with --github to store these keys:
 
   APPLE_CERTIFICATE                    base64 < "$out/certificate.p12"
   APPLE_CERTIFICATE_PASSWORD           the line in "$out/certificate-password.txt"

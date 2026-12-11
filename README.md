@@ -71,7 +71,7 @@ Your audio and text go from your computer straight to Groq. There is no Hashtrus
 A release build of Hashtype updates itself from this project's GitHub releases. With **Update automatically** on (Settings, General, on by default), it asks GitHub for a new version about a minute after starting and then every six hours, installs it while no Hashtype window is open, and restarts. A notification says which version you now have. With it off, Hashtype asks GitHub nothing until you press **Check for updates**.
 
 - An update is installed only if it is signed with the project's update key, whose public half is built into the app.
-- The only thing sent is the request for the release file, to GitHub. Nothing about you or your dictation goes with it.
+- The only thing sent is the request for the release file, to GitHub, which sees it as it would any download. Nothing about your dictation, text or settings goes with it.
 - On Linux, the AppImage updates by itself. A `.deb` or `.rpm` install needs your computer's password, so Hashtype tells you about the new version and installs it when you press **Install and restart**.
 - On Windows the installer shows a short progress window and opens Hashtype again.
 - A build you make yourself without the project's update key does not update itself.
@@ -149,7 +149,7 @@ A release is signed with two keys, both kept as secrets in a GitHub environment 
 - **A signing certificate for the Mac app.** Hashtype uses a certificate of its own for now. macOS still warns that it cannot check the developer, and the person has to allow the app once under System Settings → Privacy & Security. But every release signed with the same certificate counts as the same app, so the Microphone and Accessibility permissions carry over from one version to the next.
 - **The update key.** The app installs an update only if it is signed with this key. Its public half is in `src-tauri/tauri.conf.json`.
 
-`scripts/make-release-keys.sh` makes both, once, on a maintainer's computer, and writes the public half of the update key into `tauri.conf.json`. With `--github` it also creates the `release` environment, limited to `main` and to tags matching `v*`, and stores the secrets there:
+`scripts/make-release-keys.sh` makes both, once, on a maintainer's computer, and writes the public half of the update key into `tauri.conf.json`. With `--github` it also creates the `release` environment, limited to `main` and to tags matching `v*`, and stores the secrets there. Run with `--github` again later, it stores the keys it already made and makes no new ones:
 
 | Secret | What it is |
 | --- | --- |

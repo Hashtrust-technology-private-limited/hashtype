@@ -25,7 +25,7 @@ if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ]; then
     fs.writeFileSync(process.argv[2], JSON.stringify(override));
   ' "$temp/throwaway.key.pub" "$override"
 elif [ -n "${UPDATER_KEY:-}" ]; then
-  if [ -z "$(node -p "require('./$conf').plugins.updater.pubkey")" ]; then
+  if [ -z "$(node -p "(require('./$conf').plugins?.updater?.pubkey || '').trim()")" ]; then
     echo "The update key is set, but $conf has no public key to go with it." >&2
     echo "Run scripts/make-release-keys.sh and commit the change it makes." >&2
     exit 1
