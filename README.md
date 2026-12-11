@@ -140,7 +140,7 @@ Releases are built by GitHub, not on a developer's computer.
 
 Intel Macs are not supported: the speech engine for local mode has no prebuilt ONNX Runtime for them. The Windows installer is not signed yet, so Windows shows a SmartScreen warning the first time it is opened (More info → Run anyway). The Linux packages are built on Ubuntu 24.04 and need glibc 2.38 or newer.
 
-The workflow can also be started by hand from the Actions tab to get the downloads without a release.
+The workflow can also be started by hand from the Actions tab, on `main`. As it is, that builds the downloads without a release. With **Draft a release** ticked it drafts the release for the version in `tauri.conf.json`, the same as pushing the tag, and the tag is made when the draft is published.
 
 ### Release keys
 
