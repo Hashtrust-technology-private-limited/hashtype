@@ -24,6 +24,21 @@ export interface Settings {
   morningSummary: boolean;
   reminderSound: boolean;
   quietInFocus: boolean;
+  /** Look for new versions in the background and install them. */
+  autoUpdate: boolean;
+}
+
+/** What Settings shows under Updates. */
+export interface UpdateStatus {
+  /** "off" means this build cannot update itself. */
+  state: "off" | "idle" | "checking" | "current" | "available" | "installing" | "error";
+  /** The version running now. */
+  current: string;
+  /** The new version, when there is one. */
+  version?: string | null;
+  error?: string | null;
+  /** Installing asks for the computer's password (a .deb or .rpm install on Linux). */
+  asksPassword: boolean;
 }
 
 /** The local speech model on this computer. */

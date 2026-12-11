@@ -35,6 +35,7 @@ Hashtype is built by [Hashtrust](https://hashtrust.ai) and released under the MI
 | Todo search (open and done), and export of todos and learnings to Markdown or CSV | Built, in testing |
 | Dictionary of names and terms, used by speech-to-text, cleanup and a direct spelling fix | Built, in testing |
 | No reminder chime in Do Not Disturb or a Focus | Built, not yet tried with a real Focus |
+| Updates itself from GitHub releases, automatically or when asked | Built, not yet tried with a real release |
 
 ## Shortcuts
 
@@ -61,9 +62,19 @@ On Linux, a new install in an X11 session starts with `Right Ctrl` held to dicta
 
 On macOS, Hashtype asks for two permissions the first time: **Microphone**, to hear you, and **Accessibility**, to press paste in the app you are using. Until Accessibility is allowed, the text is copied to your clipboard instead.
 
-If you build Hashtype yourself, macOS treats every unsigned rebuild as a new app, so the Accessibility switch can look on while the permission no longer applies. Remove Hashtype from the Accessibility list and add it again, or run `tccutil reset Accessibility ai.hashtrust.hashtype`. Signing your builds with the same certificate each time (set `APPLE_SIGNING_IDENTITY` before `pnpm tauri build`) avoids this.
+If you build Hashtype yourself, macOS treats every unsigned rebuild as a new app, so the Accessibility switch can look on while the permission no longer applies. Remove Hashtype from the Accessibility list and add it again, or run `tccutil reset Accessibility ai.hashtrust.hashtype`. Signing your builds with the same certificate each time (set `APPLE_SIGNING_IDENTITY` before `pnpm tauri build`) avoids this, which is what the released app does.
 
 Your audio and text go from your computer straight to Groq. There is no Hashtrust server in between.
+
+## Updates
+
+A release build of Hashtype updates itself from this project's GitHub releases. With **Update automatically** on (Settings, General, on by default), it asks GitHub for a new version about a minute after starting and then every six hours, installs it while no Hashtype window is open, and restarts. A notification says which version you now have. With it off, Hashtype asks GitHub nothing until you press **Check for updates**.
+
+- An update is installed only if it is signed with the project's update key, whose public half is built into the app.
+- The only thing sent is the request for the release file, to GitHub, which sees it as it would any download. Nothing about your dictation, text or settings goes with it.
+- On Linux, the AppImage updates by itself. A `.deb` or `.rpm` install needs your computer's password, so Hashtype tells you about the new version and installs it when you press **Install and restart**.
+- On Windows the installer shows a short progress window and opens Hashtype again.
+- A build you make yourself without the project's update key does not update itself.
 
 ## Set up local dictation
 
@@ -80,7 +91,7 @@ Parakeet v3 understands English and 24 other European languages. Without a clean
 3. Cleanup quality test set (built; see Develop)
 4. Local mode (built, in testing)
 5. Polish (built: learnings, voice todos, sounds, reminders, repeating todos, search, export, the dictionary and staying quiet in Do Not Disturb)
-6. macOS public release (release builds are set up; signing needs an Apple Developer certificate)
+6. macOS public release (release builds are set up and signed with the project's own certificate; an Apple Developer ID comes later)
 7. Windows
 8. Linux
 
@@ -125,26 +136,45 @@ Releases are built by GitHub, not on a developer's computer.
 
 1. Set the same new version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, run `cargo check` in `src-tauri` so `Cargo.lock` follows, and merge that.
 2. Tag the merged commit and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
-3. The Release workflow builds the Mac disk image (Apple silicon), the Windows installer and the Linux packages (`.deb`, `.rpm` and AppImage, for 64-bit Intel and AMD) and attaches them to a draft release. Read the draft, edit the notes and publish it.
+3. The Release workflow builds the Mac disk image (Apple silicon), the Windows installer and the Linux packages (`.deb`, `.rpm` and AppImage, for 64-bit Intel and AMD) and attaches them to a draft release, together with `latest.json` and `Hashtype.app.tar.gz`, which installed copies update from. Read the draft, edit the notes and publish it. Installed copies see the new version only once the release is published, and never see a pre-release.
 
 Intel Macs are not supported: the speech engine for local mode has no prebuilt ONNX Runtime for them. The Windows installer is not signed yet, so Windows shows a SmartScreen warning the first time it is opened (More info → Run anyway). The Linux packages are built on Ubuntu 24.04 and need glibc 2.38 or newer.
 
 The workflow can also be started by hand from the Actions tab to get the downloads without a release.
 
-### Signing on macOS
+### Release keys
 
-Without signing secrets the app is ad-hoc signed. It runs, but macOS warns that it cannot check the developer, and the person has to allow it under System Settings → Privacy & Security. To ship an app that opens without a warning, join the Apple Developer Program, create a "Developer ID Application" certificate, and add these secrets to an environment named `release` (Settings → Environments → New environment). Limit that environment to tags matching `v*` under "Deployment branches and tags", so that only a release build can read them:
+A release is signed with two keys, both kept as secrets in a GitHub environment named `release`:
+
+- **A signing certificate for the Mac app.** Hashtype uses a certificate of its own for now. macOS still warns that it cannot check the developer, and the person has to allow the app once under System Settings → Privacy & Security. But every release signed with the same certificate counts as the same app, so the Microphone and Accessibility permissions carry over from one version to the next.
+- **The update key.** The app installs an update only if it is signed with this key. Its public half is in `src-tauri/tauri.conf.json`.
+
+`scripts/make-release-keys.sh` makes both, once, on a maintainer's computer, and writes the public half of the update key into `tauri.conf.json`. With `--github` it also creates the `release` environment, limited to `main` and to tags matching `v*`, and stores the secrets there. Run with `--github` again later, it stores the keys it already made and makes no new ones:
 
 | Secret | What it is |
 | --- | --- |
-| `APPLE_CERTIFICATE` | The certificate with its private key, exported from Keychain Access as a `.p12` file and base64-encoded (`base64 -i certificate.p12`) |
+| `APPLE_CERTIFICATE` | The signing certificate with its private key, as a base64-encoded `.p12` file |
+| `APPLE_CERTIFICATE_PASSWORD` | The password of that `.p12` |
+| `TAURI_SIGNING_PRIVATE_KEY` | The update key |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Its password |
+
+Keep the folder the script writes safe and backed up. A release signed with a different certificate is a different app to macOS, which asks for the permissions again. A release signed with a different update key is refused by every copy already installed.
+
+Without the certificate the Mac app is ad-hoc signed: it runs, but macOS treats each version as a new app. Without the update key the release has no update files, and the app cannot update itself. A pull request that changes the release workflow builds with a throwaway certificate and a throwaway update key, so both paths are tried out before a release depends on them.
+
+### Moving to an Apple Developer ID
+
+To ship a Mac app that opens without a warning, join the Apple Developer Program, create a "Developer ID Application" certificate, and replace or add these secrets in the `release` environment:
+
+| Secret | What it is |
+| --- | --- |
+| `APPLE_CERTIFICATE` | The Developer ID certificate with its private key, exported from Keychain Access as a `.p12` file and base64-encoded (`base64 -i certificate.p12`) |
 | `APPLE_CERTIFICATE_PASSWORD` | The password chosen when exporting the `.p12` |
-| `APPLE_SIGNING_IDENTITY` | The certificate's name, such as `Developer ID Application: Example Pvt Ltd (ABCDE12345)` |
 | `APPLE_ID` | The Apple account email, for notarisation |
 | `APPLE_PASSWORD` | An app-specific password for that account, made at account.apple.com |
 | `APPLE_TEAM_ID` | The ten-character team ID |
 
-The first three sign the app. The last three also notarise it, which is what removes the warning.
+The first two sign the app. The last three also notarise it, which is what removes the warning. The update key stays the same. The first release signed with the new certificate is a new signer to macOS, so people are asked for the Microphone and Accessibility permissions once more, and may be asked to let Hashtype read its saved API key.
 
 ## How the code is laid out
 
@@ -172,6 +202,7 @@ src-tauri/src/       Rust core (Tauri 2)
   hotkey_mac.rs      macOS keyboard watcher that feeds it
   hotkey_win.rs      Windows keyboard watcher that feeds it
   tray.rs            Menu bar and tray icon
+  updates.rs         Looks for a new version, installs it and restarts
   windows.rs         Showing and placing the windows
 ```
 

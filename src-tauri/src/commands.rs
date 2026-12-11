@@ -510,6 +510,25 @@ pub fn clear_history(app: AppHandle, state: State<AppState>) -> Res<()> {
     Ok(())
 }
 
+// ---- updates ----
+
+#[tauri::command]
+pub fn update_status(updates: State<crate::updates::Updates>) -> crate::updates::Status {
+    updates.status()
+}
+
+/// Asks GitHub for a newer version now.
+#[tauri::command]
+pub async fn check_for_update(app: AppHandle) -> crate::updates::Status {
+    crate::updates::check_now(&app).await
+}
+
+/// Installs the newer version and restarts. Comes back if nothing is newer, or if that failed.
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> Res<()> {
+    crate::updates::install_now(&app).await
+}
+
 // ---- permissions ----
 
 /// Whether Hashtype may watch for the talk key and press paste. Always true except on

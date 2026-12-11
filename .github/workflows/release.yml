@@ -3,16 +3,20 @@ name: Release
 # Pushing a tag like v0.1.0 builds the Mac app for Apple silicon, the Windows
 # installer and the Linux packages and puts them on a draft GitHub release. Publishing the draft is done by hand.
 #
-# Signing is optional. With the APPLE_* secrets set (see "Releasing" in the README)
-# the app is signed with a Developer ID and notarised, so it opens without a warning.
-# Without them it is ad-hoc signed: it runs, but macOS asks the person to allow it.
+# Signing is optional (see "Releasing" in the README). The Mac app is signed with the
+# certificate in APPLE_CERTIFICATE: one of our own, which keeps the app's permissions from
+# one version to the next, or an Apple Developer ID, which with the notarisation secrets
+# also opens without a warning. With no certificate it is ad-hoc signed.
+#
+# With TAURI_SIGNING_PRIVATE_KEY set, the build also makes the signed files the app
+# updates itself from, and the release carries a latest.json that points to them.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
   # A change to this file is tried out on its pull request. Nothing is released there.
   pull_request:
-    paths: [".github/workflows/release.yml"]
+    paths: [".github/workflows/release.yml", ".github/scripts/**", "scripts/**", "src-tauri/tauri.conf.json", "src-tauri/Entitlements.plist"]
 
 concurrency:
   group: release-${{ github.ref }}
@@ -69,20 +73,32 @@ jobs:
       # The signing secrets are given to this one step only, so no other step and no
       # outside action can read them. They live in the "release" environment, which
       # pull request runs never enter, and are blanked here on those runs as well.
+      # A pull request signs with a throwaway certificate instead, so that signing with
+      # a certificate of our own is tried out before a release depends on it.
       - name: Build the app and its disk image
+        # Named so that a failure on the left of a pipe stops the step.
+        shell: bash
         env:
           CERTIFICATE: ${{ github.event_name != 'pull_request' && secrets.APPLE_CERTIFICATE || '' }}
           CERTIFICATE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          SIGNING_IDENTITY: ${{ github.event_name != 'pull_request' && secrets.APPLE_SIGNING_IDENTITY || '' }}
           NOTARY_APPLE_ID: ${{ github.event_name != 'pull_request' && secrets.APPLE_ID || '' }}
           NOTARY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.APPLE_PASSWORD || '' }}
           NOTARY_TEAM_ID: ${{ github.event_name != 'pull_request' && secrets.APPLE_TEAM_ID || '' }}
+          UPDATER_KEY: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          UPDATER_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            echo "Pull request: signing with a throwaway certificate."
+            export CERTIFICATE_PASSWORD=throwaway
+            P12_PASSWORD="$CERTIFICATE_PASSWORD" scripts/make-signing-certificate.sh "$RUNNER_TEMP/throwaway.p12" "Hashtype pull request"
+            CERTIFICATE=$(base64 < "$RUNNER_TEMP/throwaway.p12" | tr -d '\n')
+          fi
           if [ -n "$CERTIFICATE" ]; then
-            echo "Signing with the Developer ID certificate."
-            export APPLE_CERTIFICATE="$CERTIFICATE"
-            export APPLE_CERTIFICATE_PASSWORD="$CERTIFICATE_PASSWORD"
-            export APPLE_SIGNING_IDENTITY="$SIGNING_IDENTITY"
+            export CERTIFICATE
+            # The identity is read from the certificate itself, so there is no name to keep in step.
+            APPLE_SIGNING_IDENTITY=$(.github/scripts/import-certificate.sh | tail -n 1)
+            export APPLE_SIGNING_IDENTITY
+            echo "Signing with the certificate."
             if [ -n "$NOTARY_APPLE_ID" ]; then
               echo "The app will be notarised."
               export APPLE_ID="$NOTARY_APPLE_ID"
@@ -93,22 +109,55 @@ jobs:
             echo "No certificate: signing ad hoc."
             export APPLE_SIGNING_IDENTITY="-"
           fi
-          pnpm tauri build --target aarch64-apple-darwin --bundles app,dmg
+          unset CERTIFICATE CERTIFICATE_PASSWORD NOTARY_APPLE_ID NOTARY_PASSWORD NOTARY_TEAM_ID
+          .github/scripts/build.sh --target aarch64-apple-darwin --bundles app,dmg
 
-      - name: Show what was built
+      # The "designated requirement" is what macOS remembers permissions by. Signed with
+      # the same certificate, it is the same for every version.
+      - name: Show what was built and how it is signed
         run: |
-          ls -lh src-tauri/target/aarch64-apple-darwin/release/bundle/dmg
-          codesign -dv --verbose=2 "src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Hashtype.app" 2>&1 | grep -E "Identifier|Authority|Signature|TeamIdentifier" || true
+          bundle=src-tauri/target/aarch64-apple-darwin/release/bundle
+          app="$bundle/macos/Hashtype.app"
+          ls -lh "$bundle/dmg" "$bundle/macos"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv --verbose=2 "$app" 2>&1 | grep -E "Identifier|Authority|Signature|TeamIdentifier|flags" || true
+          codesign -d -r- "$app" 2>&1 | grep designated
+          codesign -d --entitlements - "$app" 2>/dev/null | grep -q "com.apple.security.device.audio-input" \
+            || { echo "The app is missing the microphone entitlement." >&2; exit 1; }
+          echo "The app carries the microphone entitlement."
+
+      # Checks that the signed app stays open, which catches a signature or entitlement
+      # that macOS refuses to run.
+      - name: Start the app
+        run: |
+          app="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Hashtype.app"
+          "$app/Contents/MacOS/hashtype" > app.log 2>&1 &
+          sleep 15
+          if ! pgrep -x hashtype > /dev/null; then
+            cat app.log
+            cat "${TMPDIR:-/tmp}/hashtype-crash.log" 2>/dev/null || true
+            echo "Hashtype closed by itself." >&2
+            exit 1
+          fi
+          echo "Hashtype is running."
+          pkill -x hashtype
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Hashtype-aarch64-apple-darwin
-          path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          # The .dmg is the download. The .app.tar.gz and its signature are what an
+          # installed copy updates from, and are there only when the build made them.
+          path: |
+            src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+            src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz
+            src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
           if-no-files-found: error
 
   windows:
     name: Windows
     runs-on: windows-latest
+    # For the update key. Empty on a pull request, which means no environment.
+    environment: ${{ github.event_name != 'pull_request' && 'release' || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -144,7 +193,11 @@ jobs:
 
       # Not signed: Windows shows a SmartScreen warning the first time it is opened.
       - name: Build the installer
-        run: pnpm tauri build --bundles nsis
+        shell: bash
+        env:
+          UPDATER_KEY: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          UPDATER_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        run: .github/scripts/build.sh --bundles nsis
 
       # Installs it the way a person would and checks that the app stays open, which
       # catches an installer that left out a library the app needs.
@@ -169,7 +222,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Hashtype-windows
-          path: src-tauri/target/release/bundle/nsis/*.exe
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/nsis/*.exe.sig
           if-no-files-found: error
 
   linux:
@@ -177,6 +232,8 @@ jobs:
     # Built on the oldest system the app supports, so the packages run there and on
     # anything newer. The speech engine for local mode needs glibc 2.38.
     runs-on: ubuntu-24.04
+    # For the update key. Empty on a pull request, which means no environment.
+    environment: ${{ github.event_name != 'pull_request' && 'release' || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -215,7 +272,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Build the packages
-        run: pnpm tauri build --bundles deb,rpm,appimage
+        env:
+          UPDATER_KEY: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          UPDATER_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        run: .github/scripts/build.sh --bundles deb,rpm,appimage
 
       # Installs the .deb the way a person would and checks that the app stays open on
       # a display, which catches a package that left out a library the app needs.
@@ -242,12 +302,50 @@ jobs:
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/rpm/*.rpm
             src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/*/*.sig
+          if-no-files-found: error
+
+  update-file:
+    # latest.json tells installed copies where the new version is. It is put together
+    # on every run, so this step is tried out on pull requests too.
+    name: Write the update file
+    needs: [mac, windows, linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: files
+          merge-multiple: true
+
+      # On a tag the signatures must come from the update key the app was built with.
+      - name: Write latest.json
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            python3 -I .github/scripts/latest_json.py files "$version" "$GITHUB_REPOSITORY" src-tauri/tauri.conf.json
+          else
+            python3 -I .github/scripts/latest_json.py files "$version" "$GITHUB_REPOSITORY"
+          fi
+          # A build with no update key has no latest.json. The note keeps the upload from being empty.
+          mkdir update-file
+          if [ -f files/latest.json ]; then
+            mv files/latest.json update-file/
+          else
+            echo "This build has no update files." > update-file/no-updates.txt
+          fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Hashtype-update-file
+          path: update-file/*
           if-no-files-found: error
 
   draft:
     name: Draft the release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [mac, windows, linux]
+    needs: [mac, windows, linux, update-file]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -270,7 +368,8 @@ jobs:
               exit 1
             fi
           done
-          mapfile -t downloads < <(find files -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) | sort)
+          # The last two are there only when the build made update files.
+          mapfile -t downloads < <(find files -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.app.tar.gz' -o -name 'latest.json' \) | sort)
           gh release create "$GITHUB_REF_NAME" "${downloads[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --draft \
