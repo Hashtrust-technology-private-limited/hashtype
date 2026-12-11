@@ -393,7 +393,14 @@ jobs:
           fi
           # A tag of that name left on another commit would win over --target, and the
           # downloads would be published against code they were not built from.
-          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2> /dev/null || true)
+          # Listing the tags answers with an empty list when the tag is missing, so a
+          # lookup that fails for any other reason stops the step instead of passing.
+          found=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" \
+            --jq "[.[] | select(.ref == \"refs/tags/$tag\")] | length")
+          tagged=""
+          if [ "$found" != "0" ]; then
+            tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$tag" --jq .sha)
+          fi
           if [ -n "$tagged" ] && [ "$tagged" != "$GITHUB_SHA" ]; then
             echo "The tag $tag is already on commit $tagged, not on $GITHUB_SHA, which this run built." >&2
             echo "Delete that tag, or raise the version." >&2
