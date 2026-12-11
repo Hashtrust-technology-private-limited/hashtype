@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { HistoryItem, Learning, ModelStatus, Quadrant, Settings, Term, Todo } from "./types";
+import type { HistoryItem, Learning, ModelStatus, Quadrant, Settings, Term, Todo, UpdateStatus } from "./types";
 
 export const inTauri = "__TAURI_INTERNALS__" in window;
 
@@ -59,6 +59,7 @@ const mock = {
     morningSummary: true,
     reminderSound: true,
     quietInFocus: true,
+    autoUpdate: true,
   } as Settings,
   todos: [
     { id: id(), text: "Call the bank about the GST refund", quadrant: 1, done: false, due: "2026-01-05", createdAt: now() },
@@ -116,6 +117,19 @@ export const setSettings = (settings: Settings) =>
     mock.settings = structuredClone(settings);
     announce("settings-changed");
   });
+
+// ---- updates ----
+
+// In the browser, pretend a new version is waiting so the row can be worked on.
+const mockUpdate: UpdateStatus = { state: "idle", current: "0.1.0", asksPassword: false };
+
+export const updateStatus = () => call<UpdateStatus>("update_status", {}, () => ({ ...mockUpdate }));
+
+export const checkForUpdate = () =>
+  call<UpdateStatus>("check_for_update", {}, () => ({ ...mockUpdate, state: "available", version: "0.2.0" }));
+
+/** Installs the new version and restarts. Comes back only if that failed. */
+export const installUpdate = () => call<void>("install_update", {}, () => {});
 
 export const shortcutProblems = () => call<string[]>("shortcut_problems", {}, () => []);
 

@@ -30,6 +30,7 @@ mod shortcuts;
 mod sound;
 mod store;
 mod tray;
+mod updates;
 mod windows;
 
 use tauri::Manager;
@@ -75,6 +76,7 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let handle = app.handle();
             let state = store::AppState::load(handle);
@@ -82,6 +84,7 @@ pub fn run() {
             app.manage(shortcuts::Registered::default());
             app.manage(pipeline::Pipeline::new());
             app.manage(local::Local::default());
+            app.manage(updates::Updates::new(handle));
             // The windows are made here, after everything they ask for exists. Made any
             // earlier, a page on Windows can call a command before setup has run.
             for window in &app.config().app.windows {
@@ -109,8 +112,12 @@ pub fn run() {
                 local::warm(handle);
             }
             // Show a window on launch so it is clear the app has started. It carries on
-            // in the menu bar or tray after the window is closed.
-            windows::show_settings(handle);
+            // in the menu bar or tray after the window is closed. Not after an update
+            // that installed itself in the background, which should go unnoticed.
+            if updates::launched(handle) != (updates::Launch::Updated { quiet: true }) {
+                windows::show_settings(handle);
+            }
+            updates::start(handle.clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -152,6 +159,9 @@ pub fn run() {
             commands::open_accessibility_settings,
             commands::list_history,
             commands::clear_history,
+            commands::update_status,
+            commands::check_for_update,
+            commands::install_update,
         ])
         .build(tauri::generate_context!())
         .expect("error while starting Hashtype")

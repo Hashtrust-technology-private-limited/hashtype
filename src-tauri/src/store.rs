@@ -99,6 +99,8 @@ pub struct Settings {
     pub reminder_sound: bool,
     /// No chime while the system is in Do Not Disturb or a Focus.
     pub quiet_in_focus: bool,
+    /// Look for new versions in the background and install them. See `updates.rs`.
+    pub auto_update: bool,
 }
 
 impl Default for Settings {
@@ -119,6 +121,7 @@ impl Default for Settings {
             morning_summary: true,
             reminder_sound: true,
             quiet_in_focus: true,
+            auto_update: true,
         }
     }
 }

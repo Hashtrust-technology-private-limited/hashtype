@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as ipc from "../lib/ipc";
 import { Mark } from "../lib/Mark";
-import type { HistoryItem, Learning, ModelStatus, Settings as SettingsData, Shortcuts, Term } from "../lib/types";
+import type { HistoryItem, Learning, ModelStatus, Settings as SettingsData, Shortcuts, Term, UpdateStatus } from "../lib/types";
 
 // Single-key shortcuts work on macOS and Windows, and for dictate alone on Linux under X11.
 const onMac = /Mac/i.test(navigator.userAgent);
@@ -300,6 +300,70 @@ function General({ settings, save }: PageProps) {
               : "No chime during a full-screen app, a presentation or quiet hours. Windows does not tell apps about the Do Not Disturb switch itself"
         }>
         <Switch on={settings.quietInFocus} label="Quiet in Do Not Disturb" onChange={(v) => save({ ...settings, quietInFocus: v })} />
+      </Row>
+
+      <Updates settings={settings} save={save} />
+    </>
+  );
+}
+
+function updateHint(u: UpdateStatus) {
+  switch (u.state) {
+    case "off":
+      return "This build does not update itself. New versions are on GitHub";
+    case "checking":
+      return "Looking for a new version";
+    case "current":
+      return "You have the latest version";
+    case "available":
+      return u.asksPassword
+        ? `Version ${u.version} is available. Installing asks for your computer's password`
+        : `Version ${u.version} is available`;
+    case "installing":
+      return `Installing version ${u.version}. Hashtype restarts when it is done`;
+    case "error":
+      return u.error ?? "Could not look for updates";
+    default:
+      return "New versions come from GitHub and are verified before they are installed";
+  }
+}
+
+function Updates({ settings, save }: PageProps) {
+  const [update, setUpdate] = useState<UpdateStatus | null>(null);
+  useEffect(() => {
+    void ipc.updateStatus().then(setUpdate);
+    return ipc.on<UpdateStatus>("update-status", setUpdate);
+  }, []);
+  if (!update) return null;
+  const busy = update.state === "checking" || update.state === "installing";
+  const canInstall = update.state === "available" || (update.state === "error" && !!update.version);
+
+  return (
+    <>
+      <p className="ht-group">Updates</p>
+      {update.state !== "off" && (
+        <Row
+          title="Update automatically"
+          hint={
+            update.asksPassword
+              ? "Looks for a new version a few times a day and tells you when there is one"
+              : "Looks for a new version a few times a day and installs it while Hashtype's windows are closed"
+          }
+        >
+          <Switch on={settings.autoUpdate} label="Update automatically" onChange={(v) => save({ ...settings, autoUpdate: v })} />
+        </Row>
+      )}
+      <Row title={`Version ${update.current}`} hint={updateHint(update)}>
+        {update.state !== "off" &&
+          (canInstall ? (
+            <button className="ht-link" onClick={() => void ipc.installUpdate().catch(() => {})}>
+              Install and restart
+            </button>
+          ) : (
+            <button className="ht-link" disabled={busy} onClick={() => void ipc.checkForUpdate().then(setUpdate)}>
+              Check for updates
+            </button>
+          ))}
       </Row>
     </>
   );
