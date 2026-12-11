@@ -179,6 +179,12 @@ fn failed(app: &AppHandle, update: &Update, error: &str) -> String {
     error
 }
 
+/// Whether a downloaded update has to wait. Only an install nobody asked for waits, and
+/// only while Hashtype is in use: "Install and restart" in Settings always goes ahead.
+fn must_wait(quiet: bool, in_use: bool) -> bool {
+    quiet && in_use
+}
+
 /// Downloads the update, installs it and restarts into it. On Windows the installer
 /// closes Hashtype and opens it again; elsewhere Hashtype restarts itself.
 ///
@@ -194,7 +200,7 @@ async fn install(app: &AppHandle, mut found: Found, quiet: bool) -> Result<Optio
             Err(e) => return Err(failed(app, &found.update, &e.to_string())),
         },
     };
-    if quiet && in_use(app) {
+    if must_wait(quiet, in_use(app)) {
         set(app, "available", Some(version), None);
         found.bytes = Some(bytes);
         return Ok(Some(found));
@@ -371,6 +377,15 @@ mod tests {
         assert_eq!(after_update(marker("0.1.0", false), "0.2.0"), Launch::Updated { quiet: false });
         // The update failed and the old version started again.
         assert_eq!(after_update(marker("0.1.0", true), "0.1.0"), Launch::Usual);
+    }
+
+    #[test]
+    fn a_background_install_waits_while_hashtype_is_in_use() {
+        assert!(must_wait(true, true));
+        assert!(!must_wait(true, false));
+        // Asked for in Settings, whose window is open: it goes ahead.
+        assert!(!must_wait(false, true));
+        assert!(!must_wait(false, false));
     }
 
     #[test]
